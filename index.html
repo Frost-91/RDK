@@ -635,11 +635,29 @@ async function addComment(id) {
 }
 
 /* ================= ОБОРУДОВАНИЕ НА АДРЕСЕ ================= */
+
+/* РДК v2.5: свои категории. Базовый список CATS дополняется категориями,
+   которые встречаются у позиций каталога, — категория это свободный текст. */
+function catLabel(k) { return CATS[k] || k; }
+function catGroups() {
+  const base = Object.entries(CATS).map(([k, v]) => [k, v]);
+  const seen = new Set(base.map(p => p[0]));
+  const extra = [];
+  cache.models.forEach(m => {
+    if (m.category && !seen.has(m.category)) { seen.add(m.category); extra.push([m.category, m.category]); }
+  });
+  extra.sort((a, b) => a[1].localeCompare(b[1], "ru"));
+  return base.concat(extra);
+}
+function updCatInput() {
+  const el = $("m-newcat");
+  if (el) el.style.display = $("m-cat").value === "__new" ? "" : "none";
+}
 function addAddrEquip(addressId, preselect) {
-  const groups = Object.entries(CATS).map(([ck, cn]) => {
+  const groups = catGroups().map(([ck, cn]) => {
     const items = cache.models.filter(m => m.category === ck);
     if (!items.length) return "";
-    return `<optgroup label="${cn}">${items.map(m =>
+    return `<optgroup label="${esc(cn)}">${items.map(m =>
       `<option value="${m.id}" ${m.id === preselect ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</optgroup>`;
   }).join("");
   const placeOpts = PLACES.map(p => `<option>${esc(p)}</option>`).join("");
@@ -683,10 +701,10 @@ function editAddrEquip(id) {
   const r = byId(cache.addrEquip, id);
   if (!r) return;
   const it = byId(cache.models, r.item_id);
-  const groups = Object.entries(CATS).map(([ck, cn]) => {
+  const groups = catGroups().map(([ck, cn]) => {
     const items = cache.models.filter(m => m.category === ck);
     if (!items.length) return "";
-    return `<optgroup label="${cn}">${items.map(m =>
+    return `<optgroup label="${esc(cn)}">${items.map(m =>
       `<option value="${m.id}" ${r.item_id === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</optgroup>`;
   }).join("");
   const placeOpts = PLACES.map(p => `<option ${r.place === p ? "selected" : ""}>${esc(p)}</option>`).join("");
@@ -1062,10 +1080,10 @@ function renderCatalog(c) {
       ${canEdit ? `<button class="btn small" onclick="editCatalogItem(null)">+ Позиция</button>` : ""}
     </div>
     <p class="sub" style="margin:0 0 8px">Каталог того, чем пользуется бригада. Позиции добавляются на адреса с количеством.</p>
-    ${Object.entries(CATS).map(([ck, cn]) => {
+    ${catGroups().map(([ck, cn]) => {
       const items = cache.models.filter(m => m.category === ck);
       if (!items.length) return "";
-      return `<div class="section-title">${cn} (${items.length})</div>` +
+      return `<div class="section-title">${esc(cn)} (${items.length})</div>` +
         items.map(m => `<div class="list-row" onclick="editCatalogItem('${m.id}')">
           <div><div style="font-weight:600">${esc(m.name)}</div>
           <div class="s">${esc(m.unit)}${m.note ? " · " + esc(m.note) : ""}</div></div><div>›</div></div>`).join("");
@@ -1084,7 +1102,9 @@ function editCatalogItem(id, backToAddress) {
   const m = id ? byId(cache.models, id) : null;
   openModal(`<h2>${m ? "Позиция каталога" : "Новая позиция"}</h2>
     <label>Категория</label><select id="m-cat">
-      ${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${m && m.category === k ? "selected" : ""}>${v}</option>`).join("")}</select>
+      ${catGroups().map(([k, v]) => `<option value="${esc(k)}" ${m && m.category === k ? "selected" : ""}>${esc(v)}</option>`).join("")}
+      <option value="__new">— своя категория —</option></select>
+    <input id="m-newcat" placeholder="Название категории, например: Труба ПНД" style="display:none">
     <label>Название</label><input id="m-name" value="${esc(m ? m.name : "")}" placeholder="Камера HD, 2 Мп">
     <label>Единица измерения</label><select id="m-unit">
       ${UNITS.map(u => `<option value="${u}" ${m && m.unit === u ? "selected" : ""}>${u}</option>`).join("")}</select>
@@ -1093,8 +1113,15 @@ function editCatalogItem(id, backToAddress) {
       <button class="btn" id="m-save">Сохранить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
+  $("m-cat").onchange = updCatInput;
   $("m-save").onclick = async () => {
-    const row = { category: $("m-cat").value, name: $("m-name").value.trim(),
+    let cat = $("m-cat").value;
+    if (cat === "__new") {
+      const nc = ($("m-newcat").value || "").trim();
+      if (!nc) return toast("Укажите название категории");
+      cat = Object.keys(CATS).find(k => CATS[k] === nc) || nc;
+    }
+    const row = { category: cat, name: $("m-name").value.trim(),
       unit: $("m-unit").value, note: $("m-note").value.trim() };
     if (!row.name) return toast("Укажите название");
     let err, newId;
