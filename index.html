@@ -127,6 +127,15 @@ label { font-size:14px; color:var(--muted); font-weight:600; }
 .auth-toggle { text-align:center; color:var(--accent); margin-top:14px; cursor:pointer; font-size:15px; }
 .hidden { display:none !important; }
 
+.chk-box{min-width:26px;height:26px;border:1.5px solid #55607a;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
+.chk-box.on{background:var(--accent);border-color:var(--accent)}
+.ph-grid{display:flex;flex-wrap:wrap;gap:8px}
+.ph{width:76px;height:76px;object-fit:cover;border-radius:10px;cursor:pointer;border:1px solid rgba(255,255,255,.12)}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 4px}
+.stat{background:var(--panel2);border-radius:12px;padding:10px;text-align:center}
+.stat .n{font-size:22px;font-weight:800}
+.stat .s{font-size:12px;color:var(--muted)}
+.fselect{background:var(--panel2);border:1px solid rgba(255,255,255,.15);color:inherit;border-radius:10px;padding:8px;font-size:14px;width:100%;margin-top:6px}
 </style>
 </head>
 <body>
@@ -210,8 +219,9 @@ const PLACES = ["Техэтаж", "Подвал", "Цоколь", "1 этаж", 
 const ROLES = { admin: "Администратор", editor: "Редактор", viewer: "Наблюдатель" };
 
 let me = null;
-const cache = { profiles: [], brigades: [], types: [], models: [], addrEquip: [], addresses: [] };
-const ui = { tab: "addresses", filterType: "", search: "", addr: null };
+const cache = { profiles: [], brigades: [], types: [], models: [], addrEquip: [], addresses: [],
+  checkTpl: [], checkTplItems: [], addrChecks: [], photos: [] };
+const ui = { tab: "addresses", filterType: "", filterStatus: "", filterBrig: "", search: "", addr: null };
 
 /* ---------- помощники ---------- */
 function $(id) { return document.getElementById(id); }
@@ -255,17 +265,23 @@ function isEditor() { return ["admin", "editor"].includes(myRole()); }
 
 /* ---------- загрузка данных ---------- */
 async function refreshAll() {
-  const [prof, brig, typ, mod, ae, ad] = await Promise.all([
+  const [prof, brig, typ, mod, ae, ad, ct, cti, ac, ph] = await Promise.all([
     sb.from("profiles").select("*"),
     sb.from("brigades").select("*").order("name"),
     sb.from("address_types").select("*").order("sort"),
     sb.from("equipment_catalog").select("*").order("category"),
     sb.from("address_equipment").select("*").order("created_at", { ascending: false }),
-    sb.from("addresses").select("*").order("created_at", { ascending: false })
+    sb.from("addresses").select("*").order("created_at", { ascending: false }),
+    sb.from("checklist_templates").select("*").order("sort"),
+    sb.from("checklist_template_items").select("*").order("sort"),
+    sb.from("address_checklist_items").select("*").order("sort"),
+    sb.from("photos").select("*").order("created_at", { ascending: false })
   ]);
   cache.profiles = prof.data || []; cache.brigades = brig.data || [];
   cache.types = typ.data || []; cache.models = mod.data || [];
   cache.addrEquip = ae.data || []; cache.addresses = ad.data || [];
+  cache.checkTpl = ct.data || []; cache.checkTplItems = cti.data || [];
+  cache.addrChecks = ac.data || []; cache.photos = ph.data || [];
 }
 
 async function logEvent(address_id, action, details) {
@@ -273,7 +289,7 @@ async function logEvent(address_id, action, details) {
 }
 
 /* ---------- роутинг ---------- */
-const TABS = [["addresses", "🏠", "Адреса"], ["catalog", "🔧", "Оборудование"], ["team", "👥", "Команда"]];
+const TABS = [["addresses", "🏠", "Адреса"], ["catalog", "🔧", "Оборудование"], ["team", "👥", "Команда"], ["report", "📊", "Отчёт"]];
 function renderNav() {
   $("nav").innerHTML = TABS.map(([id, icon, label]) =>
     `<button class="${ui.tab === id ? "active" : ""}" onclick="showTab('${id}')"><span class="ni">${icon}</span>${label}</button>`).join("");
@@ -286,6 +302,7 @@ function showTab(name, keep) {
   if (name === "addresses") renderAddresses(c);
   if (name === "catalog") renderCatalog(c);
   if (name === "team") renderTeam(c);
+  if (name === "report") renderReport(c);
   window.scrollTo(0, 0);
 }
 
@@ -367,15 +384,30 @@ function renderAddresses(c) {
   c.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
       <h1 style="flex:1">Адреса</h1>
-      ${isEditor() ? `<button class="btn small" onclick="editAddress(null)">+ Новый адрес</button>` : ""}
+      ${isEditor() ? `<button class="btn secondary small" onclick="exportCsv()">⬇ Экспорт</button>
+      <button class="btn small" onclick="editAddress(null)">+ Новый адрес</button>` : ""}
     </div>
     <input id="addr-search" placeholder="🔍 Поиск адреса..." value="${esc(ui.search)}" oninput="ui.search=this.value;renderAddrList()">
-    <div class="chips">
-      <span class="chip ${!ui.filterType ? "active" : ""}" onclick="ui.filterType='';renderAddresses($('content'))">Все</span>
-      ${cache.types.map(t => `<span class="chip ${ui.filterType === t.id ? "active" : ""}" onclick="ui.filterType='${t.id}';renderAddresses($('content'))">${esc(t.name)}</span>`).join("")}
-    </div>
+    <div id="addr-filters"></div>
     <div id="addr-list"></div>`;
+  renderAddrFilters();
   renderAddrList();
+}
+
+/* фильтры: тип, статус, бригада — перерисовываются отдельно, строку поиска не трогают */
+function renderAddrFilters() {
+  const box = $("addr-filters");
+  if (!box) return;
+  const sts = [["", "Все"], ["in_progress", "В работе"], ["done", "Завершено"], ["attention", "Внимание"]];
+  box.innerHTML = `
+    <div class="chips">
+      ${cache.types.map(t => `<span class="chip ${ui.filterType === t.id ? "active" : ""}" onclick="ui.filterType='${t.id}';renderAddrFilters();renderAddrList()">${esc(t.name)}</span>`).join("")}
+      ${sts.map(([k, v]) => `<span class="chip ${ui.filterStatus === k ? "active" : ""}" onclick="ui.filterStatus='${k}';renderAddrFilters();renderAddrList()">${v}</span>`).join("")}
+    </div>
+    ${cache.brigades.length ? `<select class="fselect" onchange="ui.filterBrig=this.value;renderAddrList()">
+      <option value="">— любая бригада —</option>
+      ${cache.brigades.map(b => `<option value="${b.id}" ${ui.filterBrig === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+    </select>` : ""}`;
 }
 
 /* при наборе текста перерисовывается только список — строка поиска не пересоздаётся,
@@ -387,7 +419,11 @@ function renderAddrList() {
   const types = cache.types;
   const list = cache.addresses.filter(a =>
     (!ui.filterType || a.type_id === ui.filterType) &&
-    (!q || a.title.toLowerCase().includes(q)));
+    (!ui.filterStatus || a.status === ui.filterStatus) &&
+    (!ui.filterBrig || a.brigade_id === ui.filterBrig) &&
+    (!q || a.title.toLowerCase().includes(q) ||
+      (a.contact_name || "").toLowerCase().includes(q) ||
+      (a.contact_phone || "").toLowerCase().includes(q)));
   if (!list.length) {
     box.innerHTML = cache.addresses.length
       ? `<div class="empty">Ничего не найдено по запросу «${esc(ui.search)}»</div>`
@@ -471,8 +507,10 @@ async function openAddress(id) {
       <div class="kv"><span class="k">Тип</span><span class="v">${t ? esc(t.name) : "—"}</span></div>
       <div class="kv"><span class="k">Бригада</span><span class="v">${br ? esc(br.name) : "—"}</span></div>
       <div class="kv"><span class="k">Создан</span><span class="v">${fmtDT(a.created_at)}</span></div>
+      ${a.lat && a.lng ? `<div class="kv"><span class="k">Координаты</span><span class="v"><a href="https://yandex.ru/maps/?pt=${a.lng},${a.lat}&z=17" target="_blank" rel="noopener" style="color:var(--accent)">${a.lat}, ${a.lng} — на карте</a></span></div>` : ""}
       ${a.comment ? `<div class="kv"><span class="k">Комментарий</span><span class="v">${esc(a.comment)}</span></div>` : ""}
       ${isEditor() ? `<button class="btn secondary small" style="margin-top:8px" onclick="editAddress('${a.id}')">Редактировать</button>` : ""}
+      ${isEditor() ? `<button class="btn secondary small" style="margin-top:6px" onclick="setGeo('${a.id}')">📍 Координаты по месту</button>` : ""}
     </div>
     <div class="pane">
       <div class="section-title">📞 Контакты</div>
@@ -497,11 +535,14 @@ async function openAddress(id) {
       }).join("") : `<p class="sub">Оборудование не отмечено</p>`}
       ${isEditor() ? `<button class="btn small" style="width:100%;margin-top:8px" onclick="addAddrEquip('${a.id}')">+ Добавить оборудование</button>` : ""}
     </div>
+    <div class="pane" id="ph-pane"></div>
+    <div class="pane" id="chk-pane"></div>
     <div class="pane">
       <div class="section-title">🕐 История</div>
-      ${evs.length ? evs.map(e => `<div class="ev">${esc(e.action)}${e.details ? ": " + esc(e.details) : ""}
+      <div id="ev-list">${evs.length ? evs.map(e => `<div class="ev">${esc(e.action)}${e.details ? ": " + esc(e.details) : ""}
         <div class="who">${fmtDT(e.created_at)} · ${esc(nameOf(e.user_id))}</div></div>`).join("")
-        : `<p class="sub">Пока пусто</p>`}
+        : `<p class="sub">Пока пусто</p>`}</div>
+      ${evs.length >= 30 ? `<button class="btn secondary small" id="ev-all-btn" style="margin-top:8px" onclick="showAllHistory('${a.id}')">Показать всю историю</button>` : ""}
     </div>
     <div class="pane">
       <div class="section-title">💬 Комментарии</div>
@@ -511,6 +552,8 @@ async function openAddress(id) {
         <button class="btn small" onclick="addComment('${a.id}')">➤</button>
       </div>` : ""}
     </div>`;
+  renderPhotoPane(a.id);
+  renderCheckPane(a.id);
   window.scrollTo(0, 0);
 }
 
@@ -626,6 +669,327 @@ async function delAddrEquip(id) {
   await refreshAll(); if (ui.addr) openAddress(ui.addr); toast("Убрано");
 }
 
+/* ================= ФИЛЬТРЫ И ЭКСПОРТ ================= */
+function buildCsv() {
+  const rows = [["Адрес", "Тип", "Статус", "Бригада", "Контакт", "Телефон", "Оборудование", "Чек-лист", "Создан"]];
+  cache.addresses.forEach(a => {
+    const t = byId(cache.types, a.type_id), br = byId(cache.brigades, a.brigade_id);
+    const eq = cache.addrEquip.filter(x => x.address_id === a.id).map(x => {
+      const it = byId(cache.models, x.item_id);
+      return (it ? it.name : "позиция") + " — " + fmtQty(x.quantity, it ? it.unit : "шт") + (x.place ? " (" + x.place + ")" : "");
+    }).join("; ");
+    const chk = cache.addrChecks.filter(x => x.address_id === a.id);
+    const chkd = chk.filter(x => x.done).length;
+    rows.push([
+      a.title, t ? t.name : "", (ASTAT[a.status] || ["", ""])[0], br ? br.name : "",
+      a.contact_name || "", a.contact_phone || "", eq,
+      chk.length ? chkd + "/" + chk.length : "", fmtDT(a.created_at)
+    ]);
+  });
+  return "\uFEFF" + rows.map(r => r.map(c => '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"').join(";")).join("\r\n");
+}
+
+function exportCsv() {
+  const blob = new Blob([buildCsv()], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "rdk-export-" + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ================= ЧЕК-ЛИСТЫ ================= */
+function userName(uid) {
+  const p = byId(cache.profiles, uid);
+  return p ? p.full_name || "?" : "?";
+}
+
+function renderCheckPane(addressId) {
+  const pane = $("chk-pane");
+  if (!pane) return;
+  const items = cache.addrChecks.filter(x => x.address_id === addressId).sort((a, b) => a.sort - b.sort);
+  const doneN = items.filter(x => x.done).length;
+  pane.innerHTML = `
+    <div class="section-title">✅ Чек-лист (${doneN}/${items.length})</div>
+    ${items.length ? items.map(r => `<div class="eq-row">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+        <span class="chk-box ${r.done ? "on" : ""}" onclick="toggleCheckItem('${r.id}')">${r.done ? "✓" : ""}</span>
+        <div style="min-width:0;${r.done ? "text-decoration:line-through;color:var(--muted)" : ""}">
+          <div style="font-weight:600">${esc(r.title)}</div>
+          ${r.done && r.done_by ? `<div class="s">отметил: ${esc(userName(r.done_by))}${r.done_at ? " · " + fmtDT(r.done_at) : ""}</div>` : ""}
+        </div>
+      </div>
+      ${isEditor() ? `<button class="btn secondary small" onclick="delCheckItem('${r.id}')">🗑</button>` : ""}
+    </div>`).join("") : `<p class="sub">Пунктов нет — добавьте вручную или примените шаблон</p>`}
+    ${isEditor() ? `<div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn small" style="flex:1" onclick="applyCheckTpl('${addressId}')">📋 Шаблон</button>
+      <button class="btn secondary small" style="flex:1" onclick="addCheckItem('${addressId}')">+ Пункт</button>
+    </div>` : ""}`;
+}
+
+async function toggleCheckItem(id) {
+  const it = byId(cache.addrChecks, id);
+  if (!it) return;
+  const done = !it.done;
+  const { error } = await sb.from("address_checklist_items")
+    .update({ done, done_by: done ? me.id : null, done_at: done ? new Date().toISOString() : null })
+    .eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  if (done) await logEvent(it.address_id, "Чек-лист", "Выполнено: " + it.title);
+  it.done = done; it.done_by = done ? me.id : null; it.done_at = done ? new Date().toISOString() : null;
+  renderCheckPane(it.address_id);
+}
+
+function addCheckItem(addressId) {
+  if (!isEditor()) return toast("Чек-лист ведут администратор и редакторы");
+  openModal(`<h2>Новый пункт чек-листа</h2>
+    <label>Пункт</label><input id="ci-title" placeholder="Протянуть кабель">
+    <div class="modal-actions">
+      <button class="btn" id="ci-save">Добавить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("ci-save").onclick = async () => {
+    const title = $("ci-title").value.trim();
+    if (!title) return toast("Введите текст пункта");
+    const same = cache.addrChecks.filter(x => x.address_id === addressId);
+    const maxSort = same.length ? Math.max(...same.map(x => x.sort)) : 0;
+    const { error } = await sb.from("address_checklist_items")
+      .insert({ address_id: addressId, title, sort: maxSort + 10, created_by: me.id });
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(addressId, "Чек-лист", "Добавлен пункт: " + title);
+    await refreshAll(); closeModal(); openAddress(addressId); toast("Добавлено");
+  };
+}
+
+async function delCheckItem(id) {
+  const it = byId(cache.addrChecks, id);
+  if (!it) return;
+  if (!confirm("Удалить пункт: " + it.title + "?")) return;
+  const { error } = await sb.from("address_checklist_items").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  cache.addrChecks = cache.addrChecks.filter(x => x.id !== id);
+  renderCheckPane(it.address_id);
+}
+
+async function applyCheckTpl(addressId) {
+  if (!isEditor()) return toast("Чек-лист ведут администратор и редакторы");
+  if (!cache.checkTpl.length) return editCheckTemplate(null);
+  openModal(`<h2>Применить шаблон</h2>
+    <p class="sub">Пункты шаблона добавятся в чек-лист адреса</p>
+    ${cache.checkTpl.map(t => {
+      const n = cache.checkTplItems.filter(i => i.template_id === t.id).length;
+      return `<div class="list-row" onclick="insertTplItems('${t.id}','${addressId}')">
+        <div><div style="font-weight:600">${esc(t.title)}</div><div class="s">пунктов: ${n}</div></div><div>›</div></div>`;
+    }).join("")}
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="editCheckTemplate(null)">+ Новый шаблон</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+}
+
+async function insertTplItems(tid, addressId) {
+  const tpl = byId(cache.checkTpl, tid);
+  if (!tpl) return;
+  const items = cache.checkTplItems.filter(i => i.template_id === tid)
+    .sort((x, y) => x.sort - y.sort)
+    .map(i => ({ address_id: addressId, title: i.title, sort: i.sort, created_by: me.id }));
+  if (!items.length) return toast("В шаблоне нет пунктов");
+  const { error } = await sb.from("address_checklist_items").insert(items);
+  if (error) return toast("Ошибка: " + error.message);
+  await logEvent(addressId, "Применён шаблон чек-листа", tpl.title + " — " + items.length + " п.");
+  await refreshAll(); closeModal(); openAddress(addressId); toast("Шаблон применён");
+}
+
+async function showAllHistory(addressId) {
+  const evs = (await sb.from("events").select("*").eq("address_id", addressId)
+    .order("created_at", { ascending: false })).data || [];
+  const box = $("ev-list");
+  if (!box) return;
+  box.innerHTML = evs.length ? evs.map(e => `<div class="ev">${esc(e.action)}${e.details ? ": " + esc(e.details) : ""}
+    <div class="who">${fmtDT(e.created_at)} · ${esc(userName(e.user_id))}</div></div>`).join("")
+    : `<p class="sub">Пока пусто</p>`;
+  const btn = $("ev-all-btn");
+  if (btn && btn.remove) btn.remove();
+}
+
+function editCheckTemplate(id) {
+  if (!isEditor()) return toast("Шаблоны ведут администратор и редакторы");
+  const t = id ? byId(cache.checkTpl, id) : null;
+  const items = t ? cache.checkTplItems.filter(i => i.template_id === t.id).sort((a, b) => a.sort - b.sort) : [];
+  openModal(`<h2>${t ? "Шаблон чек-листа" : "Новый шаблон"}</h2>
+    <label>Название</label><input id="ct-title" value="${esc(t ? t.title : "")}" placeholder="Монтаж домофона">
+    ${t ? `<div class="section-title" style="margin-top:10px">Пункты (${items.length})</div>
+      ${items.length ? items.map(i => `<div class="eq-row"><div style="font-weight:600;min-width:0">${esc(i.title)}</div>
+        <button class="btn secondary small" onclick="delTplItem('${i.id}','${t.id}')">🗑</button></div>`).join("")
+        : `<p class="sub">Пунктов пока нет</p>`}
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <input id="ct-new" placeholder="Новый пункт">
+        <button class="btn small" onclick="addTplItem('${t.id}')">+</button>
+      </div>` : ""}
+    <div class="modal-actions">
+      <button class="btn" id="ct-save">${t ? "Сохранить" : "Создать"}</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("ct-save").onclick = async () => {
+    const title = $("ct-title").value.trim();
+    if (!title) return toast("Введите название");
+    let err, newId;
+    if (t) {
+      err = (await sb.from("checklist_templates").update({ title }).eq("id", t.id)).error;
+      newId = t.id;
+    } else {
+      const r = await sb.from("checklist_templates").insert({ title, created_by: me.id }).select().single();
+      err = r.error; newId = r.data && r.data.id;
+    }
+    if (err) return toast("Ошибка: " + err.message);
+    await refreshAll(); closeModal();
+    if (t) showTab("catalog", true); else editCheckTemplate(newId);
+    toast("Сохранено");
+  };
+}
+
+async function addTplItem(tid) {
+  const title = ($("ct-new").value || "").trim();
+  if (!title) return toast("Введите текст пункта");
+  const items = cache.checkTplItems.filter(i => i.template_id === tid);
+  const maxSort = items.length ? Math.max(...items.map(i => i.sort)) : 0;
+  const { error } = await sb.from("checklist_template_items")
+    .insert({ template_id: tid, title, sort: maxSort + 10 });
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); editCheckTemplate(tid);
+}
+
+async function delTplItem(iid, tid) {
+  const it = byId(cache.checkTplItems, iid);
+  if (!confirm("Удалить пункт: " + (it ? it.title : "") + "?")) return;
+  const { error } = await sb.from("checklist_template_items").delete().eq("id", iid);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); editCheckTemplate(tid);
+}
+
+/* ================= ФОТО И КООРДИНАТЫ ================= */
+function renderPhotoPane(addressId) {
+  const pane = $("ph-pane");
+  if (!pane) return;
+  const phs = cache.photos.filter(p => p.address_id === addressId);
+  pane.innerHTML = `
+    <div class="section-title">📷 Фото (${phs.length})</div>
+    ${phs.length ? `<div class="ph-grid">${phs.map(p => `<img class="ph" src="${p.data_url}" alt="фото" onclick="viewPhoto('${p.id}')">`).join("")}</div>` : `<p class="sub">Фото пока нет</p>`}
+    ${isEditor() ? `<label class="btn small" style="display:block;text-align:center;margin-top:8px;cursor:pointer">📷 Добавить фото
+      <input type="file" id="ph-input" accept="image/*" style="display:none" onchange="addPhoto('${addressId}')"></label>` : ""}`;
+}
+
+/* фото сжимается в телефоне: максимум 1280 px, JPEG 70% — хранится прямо в базе */
+function compressPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 1280;
+        let w = img.width, h = img.height;
+        if (w > max || h > max) { const k = max / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+        const cnv = document.createElement("canvas");
+        cnv.width = w; cnv.height = h;
+        cnv.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(cnv.toDataURL("image/jpeg", 0.7));
+      };
+      img.onerror = reject;
+      img.src = r.result;
+    };
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+async function addPhoto(addressId) {
+  const f = $("ph-input") && $("ph-input").files ? $("ph-input").files[0] : null;
+  if (!f) return;
+  try {
+    const dataUrl = await compressPhoto(f);
+    const { error } = await sb.from("photos").insert({ address_id: addressId, data_url: dataUrl, created_by: me.id });
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(addressId, "Добавлено фото", "");
+    await refreshAll(); renderPhotoPane(addressId); toast("Фото добавлено");
+  } catch (e) {
+    toast("Не удалось обработать фото");
+  }
+  if ($("ph-input")) $("ph-input").value = "";
+}
+
+function viewPhoto(id) {
+  const p = byId(cache.photos, id);
+  if (!p) return;
+  openModal(`<h2>Фото</h2>
+    <img src="${p.data_url}" alt="фото" style="width:100%;border-radius:10px">
+    <div class="modal-actions">
+      ${isEditor() && (myRole() === "admin" || p.created_by === (me && me.id)) ? `<button class="btn danger" onclick="delPhoto('${p.id}')">Удалить</button>` : ""}
+      <button class="btn secondary" onclick="closeModal()">Закрыть</button>
+    </div>`);
+}
+
+async function delPhoto(id) {
+  const p = byId(cache.photos, id);
+  if (!p) return;
+  if (!confirm("Удалить фото?")) return;
+  const { error } = await sb.from("photos").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); closeModal();
+  if (ui.addr) openAddress(ui.addr); else renderPhotoPane(p.address_id);
+  toast("Удалено");
+}
+
+function setGeo(addressId) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return toast("Геолокация не поддерживается этим устройством");
+  toast("Определяю координаты...");
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = Math.round(pos.coords.latitude * 1000000) / 1000000;
+    const lng = Math.round(pos.coords.longitude * 1000000) / 1000000;
+    const { error } = await sb.from("addresses").update({ lat, lng }).eq("id", addressId);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(addressId, "Координаты обновлены", lat + ", " + lng);
+    await refreshAll(); openAddress(addressId); toast("Координаты сохранены");
+  }, () => toast("Не удалось определить координаты — разрешите доступ к местоположению"), { enableHighAccuracy: true, timeout: 10000 });
+}
+
+/* ================= ОТЧЁТ ================= */
+function renderReport(c) {
+  const ad = cache.addresses;
+  const cnt = s => ad.filter(a => a.status === s).length;
+  let totItems = 0, totMeters = 0;
+  cache.addrEquip.forEach(x => {
+    const it = byId(cache.models, x.item_id);
+    const q = Number(x.quantity) || 0;
+    if (it && it.unit === "м") totMeters += q; else totItems += q;
+  });
+  const chkAll = cache.addrChecks.length, chkDone = cache.addrChecks.filter(x => x.done).length;
+  const attention = ad.filter(a => a.status === "attention");
+  c.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
+      <h1 style="flex:1">Отчёт</h1>
+      ${isEditor() ? `<button class="btn secondary small" onclick="exportCsv()">⬇ Экспорт</button>` : ""}
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><div class="n">${ad.length}</div><div class="s">адресов</div></div>
+      <div class="stat"><div class="n">${cnt("in_progress")}</div><div class="s">в работе</div></div>
+      <div class="stat"><div class="n">${cnt("done")}</div><div class="s">завершено</div></div>
+      <div class="stat"><div class="n">${cnt("attention")}</div><div class="s">внимание</div></div>
+    </div>
+    <div class="pane">
+      <div class="section-title">🔧 Оборудование по объектам</div>
+      <p class="sub">Записей: ${cache.addrEquip.length} · суммарно: ${fmtQty(totItems, "шт")} · метраж: ${fmtQty(totMeters, "м")}</p>
+    </div>
+    <div class="pane">
+      <div class="section-title">✅ Чек-листы</div>
+      <p class="sub">Выполнено ${chkDone} из ${chkAll} пунктов${chkAll ? " — " + Math.round(100 * chkDone / chkAll) + "%" : ""}</p>
+    </div>
+    <div class="pane">
+      <div class="section-title">⚠️ Требуют внимания (${attention.length})</div>
+      ${attention.length ? attention.map(a => `<div class="list-row" onclick="openAddress('${a.id}')">
+        <div><div style="font-weight:600">${esc(a.title)}</div></div><div>›</div></div>`).join("")
+        : `<p class="sub">Нет объектов с пометкой «Требует внимания»</p>`}
+    </div>`;
+}
+
 /* ================= КАТАЛОГ ОБОРУДОВАНИЯ ================= */
 function renderCatalog(c) {
   const canEdit = isEditor();
@@ -642,7 +1006,14 @@ function renderCatalog(c) {
         items.map(m => `<div class="list-row" onclick="editCatalogItem('${m.id}')">
           <div><div style="font-weight:600">${esc(m.name)}</div>
           <div class="s">${esc(m.unit)}${m.note ? " · " + esc(m.note) : ""}</div></div><div>›</div></div>`).join("");
-    }).join("") || `<div class="empty">Каталог пуст.<br>Добавьте первую позицию: «+ Позиция»</div>`}`;
+    }).join("") || `<div class="empty">Каталог пуст.<br>Добавьте первую позицию: «+ Позиция»</div>`}
+    <div class="section-title" style="margin-top:14px">🧾 Шаблоны чек-листов</div>
+    ${cache.checkTpl.length ? cache.checkTpl.map(t => {
+      const n = cache.checkTplItems.filter(i => i.template_id === t.id).length;
+      return `<div class="list-row" onclick="${isEditor() ? `editCheckTemplate('${t.id}')` : ""}">
+        <div><div style="font-weight:600">${esc(t.title)}</div><div class="s">пунктов: ${n}</div></div><div>›</div></div>`;
+    }).join("") : `<p class="sub">Шаблонов пока нет${isEditor() ? " — создайте первый" : ""}</p>`}
+    ${isEditor() ? `<button class="btn secondary small" style="margin-top:6px" onclick="editCheckTemplate(null)">+ Шаблон</button>` : ""}`;
 }
 
 function editCatalogItem(id, backToAddress) {
