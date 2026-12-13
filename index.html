@@ -381,6 +381,8 @@ function openProfile() {
 
 /* ================= АДРЕСА ================= */
 function renderAddresses(c) {
+  if (!uiRestored) { uiRestored = true; restoreUi(); }
+  injectAdaptiveCss();
   c.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
       <h1 style="flex:1">Адреса</h1>
@@ -393,6 +395,66 @@ function renderAddresses(c) {
   renderAddrFilters();
   renderAddrList();
 }
+
+/* ---------- РДК v2.4: адаптивность ---------- */
+
+/* адаптивная вёрстка: телефон → планшет → десктоп; стили живут в исходниках,
+   чтобы версионировать вместе с кодом */
+const ADAPTIVE_CSS = `
+body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+#content { width: 100%; max-width: 920px; margin-left: auto; margin-right: auto; }
+.card-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 640px) {
+  .card-grid { grid-template-columns: 1fr 1fr; }
+  .ph-grid .ph { width: 96px; height: 96px; }
+}
+@media (min-width: 1024px) {
+  .card-grid { grid-template-columns: repeat(3, 1fr); }
+  .ph-grid .ph { width: 116px; height: 116px; }
+}
+@media (pointer: coarse) {
+  button { min-height: 44px; }
+  .chip { display: inline-flex; align-items: center; min-height: 36px; }
+}
+@media (max-width: 359px) {
+  body { font-size: 16px; }
+  .card-grid { gap: 8px; }
+}
+`;
+let adaptiveCssDone = false;
+function injectAdaptiveCss() {
+  if (adaptiveCssDone) return;
+  adaptiveCssDone = true;
+  try {
+    const s = document.createElement("style");
+    s.textContent = ADAPTIVE_CSS;
+    (document.head || document.body).appendChild(s);
+  } catch (e) {}
+}
+
+/* фильтры и поиск сохраняются на устройстве и восстанавливаются при открытии */
+function saveUi() {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem("rdk-ui", JSON.stringify({
+      filterType: ui.filterType, filterStatus: ui.filterStatus,
+      filterBrig: ui.filterBrig, search: ui.search
+    }));
+  } catch (e) {}
+}
+function restoreUi() {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const s = JSON.parse(localStorage.getItem("rdk-ui") || "{}");
+    if (s && typeof s === "object") {
+      if (typeof s.filterType === "string") ui.filterType = s.filterType;
+      if (typeof s.filterStatus === "string") ui.filterStatus = s.filterStatus;
+      if (typeof s.filterBrig === "string") ui.filterBrig = s.filterBrig;
+      if (typeof s.search === "string") ui.search = s.search;
+    }
+  } catch (e) {}
+}
+let uiRestored = false;
 
 /* фильтры: тип, статус, бригада — перерисовываются отдельно, строку поиска не трогают */
 function renderAddrFilters() {
@@ -415,6 +477,7 @@ function renderAddrFilters() {
 function renderAddrList() {
   const box = $("addr-list");
   if (!box) return;
+  saveUi();
   const q = ui.search.toLowerCase().trim();
   const types = cache.types;
   const list = cache.addresses.filter(a =>
@@ -430,7 +493,7 @@ function renderAddrList() {
       : `<div class="empty">Пока нет адресов.<br>Нажмите «+ Новый адрес»</div>`;
     return;
   }
-  box.innerHTML = list.map(a => {
+  box.innerHTML = '<div class="card-grid">' + list.map(a => {
     const t = byId(types, a.type_id), st = ASTAT[a.status] || ["", "#8a93a3"];
     const br = byId(cache.brigades, a.brigade_id);
     const eqCount = cache.addrEquip.filter(x => x.address_id === a.id).length;
@@ -439,7 +502,7 @@ function renderAddrList() {
         <span class="badge" style="background:${st[1]}22;color:${st[1]}">${st[0]}</span></div>
       <div class="s">${t ? esc(t.name) : ""}${br ? " · " + esc(br.name) : ""} · позиций оборудования: ${eqCount}</div>
     </div>`;
-  }).join("");
+  }).join("") + '</div>';
 }
 
 function editAddress(id) {
