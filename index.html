@@ -447,15 +447,86 @@ body { padding-bottom: env(safe-area-inset-bottom, 0px); }
 `;
 let adaptiveCssDone = false;
 
-/* структурное место: тип места задаёт, нужны ли поля подъезда и этажа */
-function placeKindOpts(selected) {
-  return PLACE_KINDS.map(p => `<option ${selected === p ? "selected" : ""}>${esc(p)}</option>`).join("");
+/* место оборудования: выбор из перечня — подъезд и подкатегории (этаж, техэтаж, подвал) */
+let aeAddrId = "";
+function aeFloors(addressId, ent) {
+  const fs = [];
+  cache.addrEquip.forEach(x => {
+    if (x.address_id !== addressId || x.place !== "Подъезд" || x.entrance !== ent || x.floor == null) return;
+    if (!fs.includes(x.floor)) fs.push(x.floor);
+  });
+  return fs.sort((p, q) => p - q);
 }
-function updAePlace() {
-  const kind = $("ae-place") ? $("ae-place").value : "";
-  const withEntr = kind === "Подъезд" || kind === "Подвал" || kind === "Техэтаж";
-  if ($("ae-entr-box")) $("ae-entr-box").style.display = withEntr ? "" : "none";
-  if ($("ae-floor-box")) $("ae-floor-box").style.display = kind === "Подъезд" ? "" : "none";
+function placeOpts(address) {
+  const n = Math.max(0, (address && address.entrances) || 0);
+  let h = "";
+  for (let i = 1; i <= n; i++) {
+    const fs = aeFloors(address.id, i);
+    let opts = "";
+    for (const f of (fs.length ? fs : [1])) opts += `<option value="Подъезд|${i}|${f}">Этаж ${f}</option>`;
+    opts += `<option value="Подъезд|${i}|__floor">Другой этаж…</option>`;
+    opts += `<option value="Подвал|${i}|">Подвал (под подъездом ${i})</option>`;
+    opts += `<option value="Техэтаж|${i}|">Техэтаж (в подъезде ${i})</option>`;
+    h += `<optgroup label="Подъезд ${i}">${opts}</optgroup>`;
+  }
+  h += `<optgroup label="Свободные места">` +
+    ["Цоколь", "Улица/фасад", "Въезд/выезд", "Крыша", "Другое"].map(p => `<option value="${esc(p)}||">${esc(p)}</option>`).join("") +
+    `<option value="||">Без уточнения</option></optgroup>`;
+  return h;
+}
+function aeSlotParse() {
+  const v = ($("ae-slot") && $("ae-slot").value || "").split("|");
+  return { place: v[0] || "", entrance: parseInt(v[1], 10) || null,
+    manualFloor: v[2] === "__floor", floor: v[2] === "__floor" ? null : (parseInt(v[2], 10) || null) };
+}
+function updAeSlot() {
+  const s = aeSlotParse();
+  if ($("ae-floor-box")) $("ae-floor-box").style.display = s.manualFloor ? "" : "none";
+  const info = $("ae-slot-info");
+  if (info) {
+    const structural = s.place === "Подъезд" || s.place === "Подвал" || s.place === "Техэтаж";
+    const rows = cache.addrEquip.filter(x => x.address_id === aeAddrId
+      && (x.place || "") === s.place
+      && (!structural || (x.entrance || null) === s.entrance)
+      && (s.floor == null || x.floor === s.floor));
+    info.textContent = rows.length
+      ? "В этом месте уже стоит: " + rows.map(r => { const it = byId(cache.models, r.item_id); return (it ? it.name : "позиция") + " — " + fmtQty(r.quantity, it ? it.unit : "шт"); }).join(", ")
+      : (s.place ? "Это место пока свободно" : "");
+  }
+}
+/* перечень оборудования на карточке — сгруппирован по местам */
+function eqRowHtml(r) {
+  const it = byId(cache.models, r.item_id);
+  const nm = it ? it.name : "Позиция";
+  return `<div class="eq-row"><div>
+    <div style="font-weight:600">${esc(nm)} · <span style="color:var(--accent)">${fmtQty(r.quantity, it ? it.unit : "шт")}</span></div>
+    <div class="s">${r.is_client ? "оборудование заказчика" : ""}${r.note ? (r.is_client ? " · " : "") + esc(r.note) : ""}</div></div>
+    <div style="display:flex;gap:6px">
+      ${isEditor() ? `<button class="btn secondary small" onclick="editAddrEquip('${r.id}')">✏️</button>` : ""}
+      ${myRole() === "admin" || r.created_by === (me && me.id) ? `<button class="btn secondary small" onclick="delAddrEquip('${r.id}')">🗑</button>` : ""}
+    </div></div>`;
+}
+function renderEqByPlace(addressId) {
+  const rows = cache.addrEquip.filter(x => x.address_id === addressId);
+  if (!rows.length) return `<p class="sub">Оборудование не отмечено</p>`;
+  const gk = x => {
+    const k = x.place || "";
+    if (k === "Подъезд") return { title: fmtPlace(k, x.entrance, x.floor), r: [0, x.entrance || 0, x.floor == null ? 9999 : x.floor] };
+    if (k === "Подвал") return { title: fmtPlace(k, x.entrance, x.floor), r: [1, x.entrance || 0, 0] };
+    if (k === "Техэтаж") return { title: fmtPlace(k, x.entrance, x.floor), r: [2, x.entrance || 0, 0] };
+    if (!k) return { title: "Место не указано", r: [4, 0, 0] };
+    return { title: fmtPlace(k, x.entrance, x.floor), r: [3, 0, PLACE_KINDS.indexOf(k)] };
+  };
+  const groups = new Map();
+  for (const x of rows) {
+    const gg = gk(x);
+    if (!groups.has(gg.title)) groups.set(gg.title, { sort: gg.r, items: [] });
+    groups.get(gg.title).items.push(x);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => (a[1].sort[0] - b[1].sort[0]) || (a[1].sort[1] - b[1].sort[1]) || (a[1].sort[2] - b[1].sort[2]))
+    .map(([title, gr]) => `<div style="margin-top:10px"><div class="section-title" style="font-size:13px">📍 ${esc(title)} · ${gr.items.length}</div>${gr.items.map(eqRowHtml).join("")}</div>`)
+    .join("");
 }
 function injectAdaptiveCss() {
   if (adaptiveCssDone) return;
@@ -626,17 +697,7 @@ async function openAddress(id) {
     </div>
     <div class="pane">
       <div class="section-title">🔧 Оборудование на объекте (${rows.length})</div>
-      ${rows.length ? rows.map(r => {
-        const it = byId(cache.models, r.item_id);
-        const nm = it ? it.name : "Позиция";
-        return `<div class="eq-row"><div>
-          <div style="font-weight:600">${esc(nm)} · <span style="color:var(--accent)">${fmtQty(r.quantity, it ? it.unit : "шт")}</span></div>
-          <div class="s">${r.place ? esc(fmtPlace(r.place, r.entrance, r.floor)) : ""}${r.is_client ? (r.place ? " · " : "") + "оборудование заказчика" : ""}${r.note ? " · " + esc(r.note) : ""}</div></div>
-          <div style="display:flex;gap:6px">
-            ${isEditor() ? `<button class="btn secondary small" onclick="editAddrEquip('${r.id}')">✏️</button>` : ""}
-            ${myRole() === "admin" || r.created_by === (me && me.id) ? `<button class="btn secondary small" onclick="delAddrEquip('${r.id}')">🗑</button>` : ""}
-          </div></div>`;
-      }).join("") : `<p class="sub">Оборудование не отмечено</p>`}
+      ${renderEqByPlace(id)}
       ${isEditor() ? `<button class="btn small" style="width:100%;margin-top:8px" onclick="addAddrEquip('${a.id}')">+ Добавить оборудование</button>` : ""}
     </div>
     <div class="pane" id="apt-pane"></div>
@@ -698,6 +759,7 @@ function updCatInput() {
 }
 function addAddrEquip(addressId, preselect) {
   aeSelId = preselect || "";
+  aeAddrId = addressId;
   const pre = aeSelId ? byId(cache.models, aeSelId) : null;
   const unitHint = pre ? pre.unit : "шт";
   openModal(`<h2>Добавить оборудование</h2>
@@ -706,9 +768,9 @@ function addAddrEquip(addressId, preselect) {
     <button class="btn secondary small" style="margin-bottom:6px" onclick="editCatalogItem(null, '${addressId}')">+ Новая позиция в каталоге</button>
     <label>Количество</label><input id="ae-qty" type="number" step="any" min="0" inputmode="decimal" value="1">
     <div class="sub" id="ae-unit-hint">${unitHint}</div>
-    <label>Где стоит (необязательно)</label>
-    <select id="ae-place" onchange="updAePlace()"><option value="">— не указано —</option>${placeKindOpts("")}</select>
-    <div id="ae-entr-box" style="display:none"><label>Подъезд №</label><input id="ae-entr" type="number" min="1" inputmode="numeric"></div>
+    <label>Место (выберите из перечня)</label>
+    <select id="ae-slot" onchange="updAeSlot()">${placeOpts(byId(cache.addresses, addressId))}</select>
+    <div class="sub" id="ae-slot-info"></div>
     <div id="ae-floor-box" style="display:none"><label>Этаж</label><input id="ae-floor" type="number" min="0" inputmode="numeric"></div>
     <label>Примечание (необязательно)</label><input id="ae-note" value="">
     <label style="display:flex;align-items:center;gap:8px;margin-top:6px">
@@ -717,17 +779,19 @@ function addAddrEquip(addressId, preselect) {
       <button class="btn" id="ae-save">Добавить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
-  updAePlace();
+  updAeSlot();
   $("ae-save").onclick = async () => {
     if (!aeSelId) return toast("Выберите позицию из списка");
     const qty = parseFloat(($("ae-qty").value || "").replace(",", "."));
     if (!(qty > 0)) return toast("Укажите количество");
+    const sp = aeSlotParse();
+    if (sp.manualFloor && ($("ae-floor").value === "" || $("ae-floor").value == null)) return toast("Укажите этаж");
     const item = byId(cache.models, aeSelId);
     const row = {
       address_id: addressId, item_id: aeSelId, quantity: qty,
-      place: $("ae-place").value,
-      entrance: parseInt($("ae-entr").value, 10) || null,
-      floor: parseInt($("ae-floor").value, 10) || null,
+      place: sp.place,
+      entrance: sp.entrance,
+      floor: sp.manualFloor ? (parseInt($("ae-floor").value, 10) || null) : sp.floor,
       is_client: $("ae-client").checked,
       note: $("ae-note").value.trim(), created_by: me.id
     };
@@ -746,18 +810,18 @@ function editAddrEquip(id) {
   const r = byId(cache.addrEquip, id);
   if (!r) return;
   aeSelId = r.item_id || "";
+  aeAddrId = r.address_id;
   const it = aeSelId ? byId(cache.models, aeSelId) : null;
-  const kind = r.place && PLACE_KINDS.includes(r.place) ? r.place : (r.place || "");
-  const extraOpt = r.place && !PLACE_KINDS.includes(r.place) ? `<option selected>${esc(r.place)}</option>` : "";
+  const aa = byId(cache.addresses, r.address_id);
   openModal(`<h2>Оборудование на объекте</h2>
     <label>Позиция каталога</label>
     <div class="ae-wrap"><input id="ae-item-name" placeholder="Начните вводить название..." value="${esc(it ? it.name : "")}" oninput="aeSuggest()"><div id="ae-sugg" class="sugg"></div></div>
     <label>Количество</label><input id="ae-qty" type="number" step="any" min="0" inputmode="decimal" value="${r.quantity}">
     <div class="sub" id="ae-unit-hint">${it ? it.unit : "шт"}</div>
-    <label>Где стоит</label>
-    <select id="ae-place" onchange="updAePlace()"><option value="">— не указано —</option>${placeKindOpts(kind)}${extraOpt}</select>
-    <div id="ae-entr-box" style="display:none"><label>Подъезд №</label><input id="ae-entr" type="number" min="1" inputmode="numeric" value="${r.entrance || ""}"></div>
-    <div id="ae-floor-box" style="display:none"><label>Этаж</label><input id="ae-floor" type="number" min="0" inputmode="numeric" value="${r.floor || ""}"></div>
+    <label>Место (выберите из перечня)</label>
+    <select id="ae-slot" onchange="updAeSlot()">${placeOpts(aa)}</select>
+    <div class="sub" id="ae-slot-info"></div>
+    <div id="ae-floor-box" style="display:none"><label>Этаж</label><input id="ae-floor" type="number" min="0" inputmode="numeric"></div>
     <label>Примечание</label><input id="ae-note" value="${esc(r.note || "")}">
     <label style="display:flex;align-items:center;gap:8px;margin-top:6px">
       <input id="ae-client" type="checkbox" ${r.is_client ? "checked" : ""} style="width:auto;min-height:0"> Это оборудование заказчика</label>
@@ -765,16 +829,26 @@ function editAddrEquip(id) {
       <button class="btn" id="ae-save">Сохранить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
-  updAePlace();
+  const sv0 = (r.place || "") + "|" + (r.entrance || "") + "|" + (r.floor == null ? "" : r.floor);
+  const sl = $("ae-slot");
+  sl.value = sv0;
+  if (sl.value !== sv0) {
+    const o = document.createElement("option");
+    o.value = sv0; o.textContent = fmtPlace(r.place, r.entrance, r.floor);
+    sl.appendChild(o); sl.value = sv0;
+  }
+  updAeSlot();
   $("ae-save").onclick = async () => {
     if (!aeSelId) return toast("Выберите позицию из списка");
     const qty = parseFloat(($("ae-qty").value || "").replace(",", "."));
     if (!(qty > 0)) return toast("Укажите количество");
+    const sp = aeSlotParse();
+    if (sp.manualFloor && ($("ae-floor").value === "" || $("ae-floor").value == null)) return toast("Укажите этаж");
     const item = byId(cache.models, aeSelId);
     const row = {
-      item_id: aeSelId, quantity: qty, place: $("ae-place").value,
-      entrance: parseInt($("ae-entr").value, 10) || null,
-      floor: parseInt($("ae-floor").value, 10) || null,
+      item_id: aeSelId, quantity: qty, place: sp.place,
+      entrance: sp.entrance,
+      floor: sp.manualFloor ? (parseInt($("ae-floor").value, 10) || null) : sp.floor,
       is_client: $("ae-client").checked, note: $("ae-note").value.trim(), updated_at: new Date().toISOString()
     };
     const { error } = await sb.from("address_equipment").update(row).eq("id", id);
