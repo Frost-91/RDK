@@ -396,6 +396,26 @@ function renderAddresses(c) {
   renderAddrList();
 }
 
+/* ---------- РДК v3: подъезды, квартиры, уточнённое место ---------- */
+
+const PLACE_KINDS = ["Подъезд", "Подвал", "Техэтаж", "Цоколь", "Улица/фасад", "Въезд/выезд", "Крыша", "Другое"];
+const APT_CATS = ["Трубка", "Монитор", "Переговорное устройство"];
+let aeSelId = "";   // выбранная позиция каталога в модалке оборудования
+let aptSuggList = []; // подсказки поиска квартиры
+let geoSugg = [];   // подсказки геокодера
+let geoAddrId = null; // адрес, чьи координаты правятся
+let geoTimer = null;
+
+/* человекочитаемое место: «Подъезд 2, этаж 4», «Подвал, под подъездом 2» */
+function fmtPlace(place, entrance, floor) {
+  const p = place || "";
+  if (!p) return "";
+  if (p === "Подъезд") return "Подъезд " + (entrance || "?") + (floor ? ", этаж " + floor : "");
+  if (p === "Подвал") return "Подвал" + (entrance ? ", под подъездом " + entrance : "");
+  if (p === "Техэтаж") return "Техэтаж" + (entrance ? ", в подъезде " + entrance : "");
+  return p + (entrance ? " · подъезд " + entrance : "") + (floor ? " · этаж " + floor : "");
+}
+
 /* ---------- РДК v2.4: адаптивность ---------- */
 
 /* адаптивная вёрстка: телефон → планшет → десктоп; стили живут в исходниках,
@@ -420,8 +440,23 @@ body { padding-bottom: env(safe-area-inset-bottom, 0px); }
   body { font-size: 16px; }
   .card-grid { gap: 8px; }
 }
+.ae-wrap { margin-top: 2px; }
+.sugg { max-height: 200px; overflow-y: auto; margin: 4px 0 2px; }
+.sugg-it { padding: 10px 12px; border-top: 1px solid rgba(128,128,128,0.35); cursor: pointer; font-size: 14px; }
+.sugg-it:active { background: rgba(128,128,128,0.15); }
 `;
 let adaptiveCssDone = false;
+
+/* структурное место: тип места задаёт, нужны ли поля подъезда и этажа */
+function placeKindOpts(selected) {
+  return PLACE_KINDS.map(p => `<option ${selected === p ? "selected" : ""}>${esc(p)}</option>`).join("");
+}
+function updAePlace() {
+  const kind = $("ae-place") ? $("ae-place").value : "";
+  const withEntr = kind === "Подъезд" || kind === "Подвал" || kind === "Техэтаж";
+  if ($("ae-entr-box")) $("ae-entr-box").style.display = withEntr ? "" : "none";
+  if ($("ae-floor-box")) $("ae-floor-box").style.display = kind === "Подъезд" ? "" : "none";
+}
 function injectAdaptiveCss() {
   if (adaptiveCssDone) return;
   adaptiveCssDone = true;
@@ -463,7 +498,6 @@ function renderAddrFilters() {
   const sts = [["", "Все"], ["in_progress", "В работе"], ["done", "Завершено"], ["attention", "Внимание"]];
   box.innerHTML = `
     <div class="chips">
-      ${cache.types.map(t => `<span class="chip ${ui.filterType === t.id ? "active" : ""}" onclick="ui.filterType='${t.id}';renderAddrFilters();renderAddrList()">${esc(t.name)}</span>`).join("")}
       ${sts.map(([k, v]) => `<span class="chip ${ui.filterStatus === k ? "active" : ""}" onclick="ui.filterStatus='${k}';renderAddrFilters();renderAddrList()">${v}</span>`).join("")}
     </div>
     ${cache.brigades.length ? `<select class="fselect" onchange="ui.filterBrig=this.value;renderAddrList()">
@@ -518,6 +552,7 @@ function editAddress(id) {
     <label>Контакты: телефон</label><input id="f-cphone" value="${esc(a ? a.contact_phone : "")}">
     <label>Контакты: примечание (пропуск, домофон охраны...)</label><input id="f-cnote" value="${esc(a ? a.contact_note : "")}">
     <label>Комментарий</label><textarea id="f-comment">${esc(a ? a.comment : "")}</textarea>
+    <label>Подъездов (если квартирный дом)</label><input id="f-entr" type="number" min="0" max="20" inputmode="numeric" value="${a && a.entrances ? a.entrances : ""}" placeholder="0">
     <div class="modal-actions">
       <button class="btn" id="f-save">Сохранить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
@@ -528,15 +563,21 @@ function editAddress(id) {
       title: $("f-title").value.trim(), type_id: $("f-type").value || null,
       brigade_id: $("f-brig").value || null,
       contact_name: $("f-cname").value.trim(), contact_phone: $("f-cphone").value.trim(),
-      contact_note: $("f-cnote").value.trim(), comment: $("f-comment").value.trim()
+      contact_note: $("f-cnote").value.trim(), comment: $("f-comment").value.trim(),
+      entrances: parseInt($("f-entr").value, 10) || 0
     };
     if (!row.title) return toast("Введите адрес");
     let err;
+    let newId = null;
     if (a) { err = (await sb.from("addresses").update(row).eq("id", a.id)).error; }
-    else { row.created_by = me.id; err = (await sb.from("addresses").insert(row).select().single()).error; }
+    else {
+      const res = await sb.from("addresses").insert(row).select().single();
+      err = res.error; newId = res.data ? res.data.id : null;
+    }
     if (err) return toast("Ошибка: " + err.message);
     await logEvent(a ? a.id : null, a ? "Изменён адрес" : "Создан адрес", row.title);
     await refreshAll(); closeModal();
+    if (newId) autoGeo(newId);
     if (a && ui.addr === a.id) openAddress(a.id); else showTab("addresses", true);
     toast("Сохранено");
   };
@@ -573,7 +614,7 @@ async function openAddress(id) {
       ${a.lat && a.lng ? `<div class="kv"><span class="k">Координаты</span><span class="v"><a href="https://yandex.ru/maps/?pt=${a.lng},${a.lat}&z=17" target="_blank" rel="noopener" style="color:var(--accent)">${a.lat}, ${a.lng} — на карте</a></span></div>` : ""}
       ${a.comment ? `<div class="kv"><span class="k">Комментарий</span><span class="v">${esc(a.comment)}</span></div>` : ""}
       ${isEditor() ? `<button class="btn secondary small" style="margin-top:8px" onclick="editAddress('${a.id}')">Редактировать</button>` : ""}
-      ${isEditor() ? `<button class="btn secondary small" style="margin-top:6px" onclick="setGeo('${a.id}')">📍 Координаты по месту</button>` : ""}
+      ${isEditor() ? `<button class="btn secondary small" style="margin-top:6px" onclick="geoEdit('${a.id}')">📍 Координаты</button>` : ""}
     </div>
     <div class="pane">
       <div class="section-title">📞 Контакты</div>
@@ -590,7 +631,7 @@ async function openAddress(id) {
         const nm = it ? it.name : "Позиция";
         return `<div class="eq-row"><div>
           <div style="font-weight:600">${esc(nm)} · <span style="color:var(--accent)">${fmtQty(r.quantity, it ? it.unit : "шт")}</span></div>
-          <div class="s">${r.place ? esc(r.place) : ""}${r.is_client ? (r.place ? " · " : "") + "оборудование заказчика" : ""}${r.note ? " · " + esc(r.note) : ""}</div></div>
+          <div class="s">${r.place ? esc(fmtPlace(r.place, r.entrance, r.floor)) : ""}${r.is_client ? (r.place ? " · " : "") + "оборудование заказчика" : ""}${r.note ? " · " + esc(r.note) : ""}</div></div>
           <div style="display:flex;gap:6px">
             ${isEditor() ? `<button class="btn secondary small" onclick="editAddrEquip('${r.id}')">✏️</button>` : ""}
             ${myRole() === "admin" || r.created_by === (me && me.id) ? `<button class="btn secondary small" onclick="delAddrEquip('${r.id}')">🗑</button>` : ""}
@@ -598,6 +639,7 @@ async function openAddress(id) {
       }).join("") : `<p class="sub">Оборудование не отмечено</p>`}
       ${isEditor() ? `<button class="btn small" style="width:100%;margin-top:8px" onclick="addAddrEquip('${a.id}')">+ Добавить оборудование</button>` : ""}
     </div>
+    <div class="pane" id="apt-pane"></div>
     <div class="pane" id="ph-pane"></div>
     <div class="pane" id="chk-pane"></div>
     <div class="pane">
@@ -615,6 +657,7 @@ async function openAddress(id) {
         <button class="btn small" onclick="addComment('${a.id}')">➤</button>
       </div>` : ""}
     </div>`;
+  renderAptPane(a.id);
   renderPhotoPane(a.id);
   renderCheckPane(a.id);
   window.scrollTo(0, 0);
@@ -654,20 +697,19 @@ function updCatInput() {
   if (el) el.style.display = $("m-cat").value === "__new" ? "" : "none";
 }
 function addAddrEquip(addressId, preselect) {
-  const groups = catGroups().map(([ck, cn]) => {
-    const items = cache.models.filter(m => m.category === ck);
-    if (!items.length) return "";
-    return `<optgroup label="${esc(cn)}">${items.map(m =>
-      `<option value="${m.id}" ${m.id === preselect ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</optgroup>`;
-  }).join("");
-  const placeOpts = PLACES.map(p => `<option>${esc(p)}</option>`).join("");
-  const unitHint = preselect && byId(cache.models, preselect) ? byId(cache.models, preselect).unit : "шт";
+  aeSelId = preselect || "";
+  const pre = aeSelId ? byId(cache.models, aeSelId) : null;
+  const unitHint = pre ? pre.unit : "шт";
   openModal(`<h2>Добавить оборудование</h2>
-    <label>Позиция каталога</label><select id="ae-item" onchange="updAeUnit()"><option value="">— выбрать —</option>${groups}</select>
+    <label>Позиция каталога</label>
+    <div class="ae-wrap"><input id="ae-item-name" placeholder="Начните вводить название..." value="${esc(pre ? pre.name : "")}" oninput="aeSuggest()"><div id="ae-sugg" class="sugg"></div></div>
     <button class="btn secondary small" style="margin-bottom:6px" onclick="editCatalogItem(null, '${addressId}')">+ Новая позиция в каталоге</button>
     <label>Количество</label><input id="ae-qty" type="number" step="any" min="0" inputmode="decimal" value="1">
     <div class="sub" id="ae-unit-hint">${unitHint}</div>
-    <label>Где стоит (необязательно)</label><select id="ae-place"><option value="">— не указано —</option>${placeOpts}</select>
+    <label>Где стоит (необязательно)</label>
+    <select id="ae-place" onchange="updAePlace()"><option value="">— не указано —</option>${placeKindOpts("")}</select>
+    <div id="ae-entr-box" style="display:none"><label>Подъезд №</label><input id="ae-entr" type="number" min="1" inputmode="numeric"></div>
+    <div id="ae-floor-box" style="display:none"><label>Этаж</label><input id="ae-floor" type="number" min="0" inputmode="numeric"></div>
     <label>Примечание (необязательно)</label><input id="ae-note" value="">
     <label style="display:flex;align-items:center;gap:8px;margin-top:6px">
       <input id="ae-client" type="checkbox" style="width:auto;min-height:0"> Это оборудование заказчика</label>
@@ -675,44 +717,47 @@ function addAddrEquip(addressId, preselect) {
       <button class="btn" id="ae-save">Добавить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
+  updAePlace();
   $("ae-save").onclick = async () => {
-    const itemId = $("ae-item").value;
+    if (!aeSelId) return toast("Выберите позицию из списка");
     const qty = parseFloat(($("ae-qty").value || "").replace(",", "."));
-    if (!itemId) return toast("Выберите позицию каталога");
     if (!(qty > 0)) return toast("Укажите количество");
-    const item = byId(cache.models, itemId);
+    const item = byId(cache.models, aeSelId);
     const row = {
-      address_id: addressId, item_id: itemId, quantity: qty,
-      place: $("ae-place").value, is_client: $("ae-client").checked,
+      address_id: addressId, item_id: aeSelId, quantity: qty,
+      place: $("ae-place").value,
+      entrance: parseInt($("ae-entr").value, 10) || null,
+      floor: parseInt($("ae-floor").value, 10) || null,
+      is_client: $("ae-client").checked,
       note: $("ae-note").value.trim(), created_by: me.id
     };
     const { error } = await sb.from("address_equipment").insert(row);
     if (error) return toast("Ошибка: " + error.message);
-    const desc = item.name + " — " + fmtQty(qty, item.unit) + (row.place ? ", место: " + row.place : "") + (row.is_client ? " (заказчика)" : "");
+    const desc = item.name + " — " + fmtQty(qty, item.unit) + (row.place ? ", место: " + fmtPlace(row.place, row.entrance, row.floor) : "") + (row.is_client ? " (заказчика)" : "");
     await logEvent(addressId, "Добавлено оборудование", desc);
     await refreshAll(); closeModal(); openAddress(addressId); toast("Добавлено");
   };
 }
 function updAeUnit() {
-  const it = byId(cache.models, $("ae-item").value);
+  const it = byId(cache.models, aeSelId);
   if ($("ae-unit-hint")) $("ae-unit-hint").textContent = it ? it.unit : "шт";
 }
 function editAddrEquip(id) {
   const r = byId(cache.addrEquip, id);
   if (!r) return;
-  const it = byId(cache.models, r.item_id);
-  const groups = catGroups().map(([ck, cn]) => {
-    const items = cache.models.filter(m => m.category === ck);
-    if (!items.length) return "";
-    return `<optgroup label="${esc(cn)}">${items.map(m =>
-      `<option value="${m.id}" ${r.item_id === m.id ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</optgroup>`;
-  }).join("");
-  const placeOpts = PLACES.map(p => `<option ${r.place === p ? "selected" : ""}>${esc(p)}</option>`).join("");
+  aeSelId = r.item_id || "";
+  const it = aeSelId ? byId(cache.models, aeSelId) : null;
+  const kind = r.place && PLACE_KINDS.includes(r.place) ? r.place : (r.place || "");
+  const extraOpt = r.place && !PLACE_KINDS.includes(r.place) ? `<option selected>${esc(r.place)}</option>` : "";
   openModal(`<h2>Оборудование на объекте</h2>
-    <label>Позиция каталога</label><select id="ae-item">${groups}</select>
+    <label>Позиция каталога</label>
+    <div class="ae-wrap"><input id="ae-item-name" placeholder="Начните вводить название..." value="${esc(it ? it.name : "")}" oninput="aeSuggest()"><div id="ae-sugg" class="sugg"></div></div>
     <label>Количество</label><input id="ae-qty" type="number" step="any" min="0" inputmode="decimal" value="${r.quantity}">
     <div class="sub" id="ae-unit-hint">${it ? it.unit : "шт"}</div>
-    <label>Где стоит</label><select id="ae-place"><option value="">— не указано —</option>${placeOpts}</select>
+    <label>Где стоит</label>
+    <select id="ae-place" onchange="updAePlace()"><option value="">— не указано —</option>${placeKindOpts(kind)}${extraOpt}</select>
+    <div id="ae-entr-box" style="display:none"><label>Подъезд №</label><input id="ae-entr" type="number" min="1" inputmode="numeric" value="${r.entrance || ""}"></div>
+    <div id="ae-floor-box" style="display:none"><label>Этаж</label><input id="ae-floor" type="number" min="0" inputmode="numeric" value="${r.floor || ""}"></div>
     <label>Примечание</label><input id="ae-note" value="${esc(r.note || "")}">
     <label style="display:flex;align-items:center;gap:8px;margin-top:6px">
       <input id="ae-client" type="checkbox" ${r.is_client ? "checked" : ""} style="width:auto;min-height:0"> Это оборудование заказчика</label>
@@ -720,21 +765,22 @@ function editAddrEquip(id) {
       <button class="btn" id="ae-save">Сохранить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
-  $("ae-item").onchange = updAeUnit;
+  updAePlace();
   $("ae-save").onclick = async () => {
-    const itemId = $("ae-item").value;
+    if (!aeSelId) return toast("Выберите позицию из списка");
     const qty = parseFloat(($("ae-qty").value || "").replace(",", "."));
-    if (!itemId) return toast("Выберите позицию каталога");
     if (!(qty > 0)) return toast("Укажите количество");
-    const item = byId(cache.models, itemId);
+    const item = byId(cache.models, aeSelId);
     const row = {
-      item_id: itemId, quantity: qty, place: $("ae-place").value,
+      item_id: aeSelId, quantity: qty, place: $("ae-place").value,
+      entrance: parseInt($("ae-entr").value, 10) || null,
+      floor: parseInt($("ae-floor").value, 10) || null,
       is_client: $("ae-client").checked, note: $("ae-note").value.trim(), updated_at: new Date().toISOString()
     };
     const { error } = await sb.from("address_equipment").update(row).eq("id", id);
     if (error) return toast("Ошибка: " + error.message);
     await logEvent(r.address_id, "Изменено оборудование",
-      item.name + " — " + fmtQty(qty, item.unit) + (row.place ? ", место: " + row.place : ""));
+      item.name + " — " + fmtQty(qty, item.unit) + (row.place ? ", место: " + fmtPlace(row.place, row.entrance, row.floor) : ""));
     await refreshAll(); closeModal(); openAddress(r.address_id); toast("Сохранено");
   };
 }
@@ -757,7 +803,7 @@ function buildCsv() {
     const t = byId(cache.types, a.type_id), br = byId(cache.brigades, a.brigade_id);
     const eq = cache.addrEquip.filter(x => x.address_id === a.id).map(x => {
       const it = byId(cache.models, x.item_id);
-      return (it ? it.name : "позиция") + " — " + fmtQty(x.quantity, it ? it.unit : "шт") + (x.place ? " (" + x.place + ")" : "");
+      return (it ? it.name : "позиция") + " — " + fmtQty(x.quantity, it ? it.unit : "шт") + (x.place ? " (" + fmtPlace(x.place, x.entrance, x.floor) + ")" : "");
     }).join("; ");
     const chk = cache.addrChecks.filter(x => x.address_id === a.id);
     const chkd = chk.filter(x => x.done).length;
@@ -1019,7 +1065,7 @@ async function delPhoto(id) {
   toast("Удалено");
 }
 
-function setGeo(addressId) {
+function applyGps(addressId, close) {
   if (typeof navigator === "undefined" || !navigator.geolocation) return toast("Геолокация не поддерживается этим устройством");
   toast("Определяю координаты...");
   navigator.geolocation.getCurrentPosition(async pos => {
@@ -1028,8 +1074,295 @@ function setGeo(addressId) {
     const { error } = await sb.from("addresses").update({ lat, lng }).eq("id", addressId);
     if (error) return toast("Ошибка: " + error.message);
     await logEvent(addressId, "Координаты обновлены", lat + ", " + lng);
-    await refreshAll(); openAddress(addressId); toast("Координаты сохранены");
+    await refreshAll();
+    if (close) closeModal();
+    if (ui.addr === addressId) openAddress(addressId);
+    toast("Координаты сохранены");
   }, () => toast("Не удалось определить координаты — разрешите доступ к местоположению"), { enableHighAccuracy: true, timeout: 10000 });
+}
+
+/* РДК v3: окно координат — GPS или поиск адреса с подсказками (открытый
+   геокодер OpenStreetMap, без ключей; поиск уточняется окрестностью точки) */
+function geoEdit(addressId) {
+  const a = byId(cache.addresses, addressId);
+  if (!a) return;
+  geoAddrId = addressId; geoSugg = [];
+  openModal(`<h2>Координаты</h2>
+    ${a.lat && a.lng ? `<p class="sub">Сейчас: ${a.lat}, ${a.lng} — <a href="https://yandex.ru/maps/?pt=${a.lng},${a.lat}&z=17" target="_blank" rel="noopener" style="color:var(--accent)">на карте</a></p>` : `<p class="sub">Координаты не заданы</p>`}
+    <button class="btn" style="width:100%" onclick="applyGps('${addressId}', true)">📍 Моё местоположение</button>
+    <div style="height:10px"></div>
+    <label>Или введите адрес — выберите из подсказок</label>
+    <div class="ae-wrap"><input id="geo-q" placeholder="Например: Рязань, ул. Горная, 12" oninput="geoSearch(this.value)"><div id="geo-sugg" class="sugg"></div></div>
+    <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Отмена</button></div>`);
+}
+function geoSearch(q) {
+  geoSugg = [];
+  if ($("geo-sugg")) $("geo-sugg").innerHTML = "";
+  if (!q || q.trim().length < 4) return;
+  clearTimeout(geoTimer);
+  geoTimer = setTimeout(() => geoFetch(q), 450);
+}
+async function geoFetch(q) {
+  const box = $("geo-sugg");
+  if (!box) return;
+  if (typeof fetch === "undefined") { box.innerHTML = `<div class="sugg-it">Поиск адреса недоступен</div>`; return; }
+  box.innerHTML = `<div class="sugg-it">Ищу...</div>`;
+  const a = byId(cache.addresses, geoAddrId);
+  const viewbox = a && a.lat && a.lng ? `&viewbox=${a.lng - 0.3},${a.lat + 0.3},${a.lng + 0.3},${a.lat - 0.3}` : "";
+  try {
+    const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ru&countrycodes=ru" + viewbox + "&q=" + encodeURIComponent(q));
+    const arr = await res.json();
+    geoSugg = (arr || []).map(x => ({ lat: parseFloat(x.lat), lng: parseFloat(x.lon), name: x.display_name }));
+  } catch (e) { geoSugg = []; }
+  if ($("geo-sugg")) {
+    $("geo-sugg").innerHTML = geoSugg.length
+      ? geoSugg.map((g, i) => `<div class="sugg-it" onclick="pickGeo(${i})">${esc(g.name)}</div>`).join("")
+      : `<div class="sugg-it">Ничего не найдено</div>`;
+  }
+}
+function pickGeo(i) {
+  const g = geoSugg[i];
+  if (!g || !geoAddrId) return;
+  sb.from("addresses").update({ lat: g.lat, lng: g.lng }).eq("id", geoAddrId).then(async res => {
+    if (res.error) return toast("Ошибка: " + res.error.message);
+    await logEvent(geoAddrId, "Координаты обновлены", g.lat + ", " + g.lng);
+    await refreshAll(); closeModal(); openAddress(geoAddrId); toast("Координаты сохранены");
+  });
+}
+/* автоматические координаты при создании адреса (если пользователь разрешил доступ) */
+function autoGeo(addressId) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = Math.round(pos.coords.latitude * 1000000) / 1000000;
+    const lng = Math.round(pos.coords.longitude * 1000000) / 1000000;
+    const { error } = await sb.from("addresses").update({ lat, lng }).eq("id", addressId);
+    if (error) return;
+    if (typeof logEvent === "function") await logEvent(addressId, "Координаты по месту", lat + ", " + lng);
+    if (ui.addr === addressId) { await refreshAll(); openAddress(addressId); }
+    toast("Координаты поставлены автоматически");
+  }, () => {}, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+/* ================= ПОДЪЕЗДЫ И КВАРТИРЫ (v3) ================= */
+
+async function renderAptPane(addressId) {
+  const a = byId(cache.addresses, addressId);
+  const pane = $("apt-pane");
+  if (!a || !pane) return;
+  const [ap, eq] = await Promise.all([
+    sb.from("apartments").select("*").eq("address_id", addressId).order("entrance").order("number"),
+    sb.from("apartment_equipment").select("*").eq("address_id", addressId)
+  ]);
+  cache.apt = ap.data || []; cache.aptEq = eq.data || [];
+  const entr = a.entrances || 0;
+  const byEntr = {};
+  cache.apt.forEach(x => { (byEntr[x.entrance] = byEntr[x.entrance] || []).push(x.number); });
+  let list = "";
+  for (let n = 1; n <= entr; n++) {
+    const nums = (byEntr[n] || []).sort((x, y) => x - y);
+    const rng = nums.length ? "кв. " + nums[0] + "–" + nums[nums.length - 1] + " · квартир: " + nums.length : "диапазон квартир не задан";
+    list += `<div class="ev"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+      <div><b>Подъезд ${n}</b><div class="s">${rng}</div></div>
+      <div style="display:flex;gap:6px">
+        ${nums.length ? `<button class="btn secondary small" onclick="openEntr('${addressId}', ${n})">Квартиры</button>` : ""}
+        ${isEditor() ? `<button class="btn secondary small" onclick="setAptRange('${addressId}', ${n})">Диапазон</button>` : ""}
+      </div></div></div>`;
+  }
+  pane.innerHTML = `
+    <div class="section-title">🏠 Подъезды и квартиры</div>
+    ${entr ? list : `<p class="sub">Подъезды не заданы${isEditor() ? " — нажмите «Подъезды» и укажите их количество" : ""}</p>`}
+    <div style="margin-top:8px">
+      ${isEditor() ? `<button class="btn secondary small" onclick="setEntr('${addressId}')">${entr ? "Изменить число подъездов" : "Подъезды"}</button>` : ""}
+      ${cache.apt.length ? `<div class="ae-wrap" style="margin-top:8px"><input id="apt-search" placeholder="🔍 Поиск квартиры по номеру..." oninput="aptSugg()"><div id="apt-sugg" class="sugg"></div></div>` : ""}
+    </div>`;
+}
+
+function openEntr(addressId, n) {
+  const nums = cache.apt.filter(x => x.entrance === n).sort((x, y) => x.number - y.number);
+  openModal(`<h2>Подъезд ${n}</h2>
+    ${nums.length ? nums.map(x => `<div class="list-row" onclick="openApt('${x.id}')"><div><div style="font-weight:600">кв. ${x.number}</div></div><div>›</div></div>`).join("") : `<p class="sub">Квартиры ещё не заданы</p>`}
+    <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Закрыть</button></div>`);
+}
+
+function aptSugg() {
+  const box = $("apt-sugg");
+  if (!box) return;
+  const q = (($("apt-search") || {}).value || "").trim();
+  if (!q) { aptSuggList = []; box.innerHTML = ""; return; }
+  aptSuggList = cache.apt.filter(x => String(x.number).startsWith(q)).slice(0, 12);
+  box.innerHTML = aptSuggList.length
+    ? aptSuggList.map((x, i) => `<div class="sugg-it" onclick="pickApt(${i})">кв. ${x.number} · подъезд ${x.entrance}${(cache.aptEq || []).some(e => e.apartment_id === x.id) ? " · 🔧" : ""}</div>`).join("")
+    : `<div class="sugg-it">Квартира не найдена</div>`;
+}
+function pickApt(i) { const x = aptSuggList[i]; if (x) openApt(x.id); }
+
+function openApt(apartmentId) {
+  const ap = byId(cache.apt, apartmentId);
+  if (!ap) return;
+  const a = byId(cache.addresses, ap.address_id);
+  const eq = (cache.aptEq || []).filter(x => x.apartment_id === apartmentId);
+  openModal(`<h2>Кв. ${ap.number} · подъезд ${ap.entrance}</h2>
+    <p class="sub">${a ? esc(a.title) : ""}</p>
+    ${eq.length ? eq.map(x => `<div class="eq-row"><div>
+      <div style="font-weight:600">${esc(x.category)}${x.model ? " · " + esc(x.model) : ""}</div>
+      ${x.note ? `<div class="s">${esc(x.note)}</div>` : ""}</div>
+      <div style="display:flex;gap:6px">
+        ${isEditor() ? `<button class="btn secondary small" onclick="editAptEq('${x.id}')">✏️</button>` : ""}
+        ${myRole() === "admin" || x.created_by === (me && me.id) ? `<button class="btn secondary small" onclick="delAptEq('${x.id}')">🗑</button>` : ""}
+      </div></div>`).join("") : `<p class="sub">Оборудование в квартире не отмечено</p>`}
+    ${isEditor() ? `<button class="btn" style="width:100%;margin-top:8px" onclick="addAptEquip('${apartmentId}')">+ Оборудование</button>` : ""}
+    <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Закрыть</button></div>`);
+}
+
+function updAqCat() {
+  const sel = $("aq-cat");
+  if ($("aq-newcat")) $("aq-newcat").style.display = sel && sel.value === "__new" ? "" : "none";
+}
+
+function addAptEquip(apartmentId) {
+  const ap = byId(cache.apt, apartmentId);
+  if (!ap) return;
+  openModal(`<h2>Оборудование в кв. ${ap.number} (подъезд ${ap.entrance})</h2>
+    <label>Категория</label><select id="aq-cat" onchange="updAqCat()">
+      <option value="">— выбрать —</option>${APT_CATS.map(c => `<option>${esc(c)}</option>`).join("")}
+      <option value="__new">— своя категория —</option></select>
+    <input id="aq-newcat" placeholder="Название категории" style="display:none">
+    <label>Модель</label><input id="aq-model" placeholder="Например: CD-2500">
+    <label>Примечание (необязательно)</label><input id="aq-note" value="">
+    <div class="modal-actions">
+      <button class="btn" id="aq-save">Добавить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  updAqCat();
+  $("aq-save").onclick = async () => {
+    let cat = $("aq-cat").value;
+    if (cat === "__new") { cat = $("aq-newcat").value.trim(); if (!cat) return toast("Укажите название категории"); }
+    if (!cat) return toast("Выберите категорию");
+    const model = $("aq-model").value.trim();
+    const row = { address_id: ap.address_id, apartment_id: apartmentId, category: cat, model, note: $("aq-note").value.trim(), created_by: me.id };
+    const { error } = await sb.from("apartment_equipment").insert(row);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(ap.address_id, "Оборудование квартиры", `кв. ${ap.number} (подъезд ${ap.entrance}): ${cat}${model ? " " + model : ""}`);
+    await refreshAll(); await renderAptPane(ap.address_id); closeModal(); openApt(apartmentId); toast("Добавлено");
+  };
+}
+
+function editAptEq(id) {
+  const x = byId(cache.aptEq, id);
+  if (!x) return;
+  const ap = byId(cache.apt, x.apartment_id);
+  const isNew = x.category && !APT_CATS.includes(x.category);
+  openModal(`<h2>Оборудование в кв. ${ap ? ap.number : ""} (подъезд ${ap ? ap.entrance : ""})</h2>
+    <label>Категория</label><select id="aq-cat" onchange="updAqCat()">
+      <option value="">— выбрать —</option>${APT_CATS.map(c => `<option ${x.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+      <option value="__new" ${isNew ? "selected" : ""}>— своя категория —</option></select>
+    <input id="aq-newcat" placeholder="Название категории" style="display:none" value="${isNew ? esc(x.category) : ""}">
+    <label>Модель</label><input id="aq-model" value="${esc(x.model || "")}">
+    <label>Примечание</label><input id="aq-note" value="${esc(x.note || "")}">
+    <div class="modal-actions">
+      <button class="btn" id="aq-save">Сохранить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  updAqCat();
+  $("aq-save").onclick = async () => {
+    let cat = $("aq-cat").value;
+    if (cat === "__new") { cat = $("aq-newcat").value.trim(); if (!cat) return toast("Укажите название категории"); }
+    if (!cat) return toast("Выберите категорию");
+    const model = $("aq-model").value.trim();
+    const { error } = await sb.from("apartment_equipment").update({ category: cat, model, note: $("aq-note").value.trim() }).eq("id", id);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(x.address_id, "Изменено оборудование", `кв. ${ap ? ap.number : "?"} (подъезд ${ap ? ap.entrance : "?"}): ${cat}${model ? " " + model : ""}`);
+    await refreshAll(); await renderAptPane(x.address_id); closeModal();
+    if (ap) openApt(ap.id);
+    toast("Сохранено");
+  };
+}
+
+async function delAptEq(id) {
+  const x = byId(cache.aptEq, id);
+  if (!x) return;
+  if (!confirm("Удалить это оборудование?")) return;
+  const { error } = await sb.from("apartment_equipment").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  const ap = byId(cache.apt, x.apartment_id);
+  await logEvent(x.address_id, "Удалено оборудование", `кв. ${ap ? ap.number : "?"}: ${x.category}${x.model ? " " + x.model : ""}`);
+  await refreshAll(); await renderAptPane(x.address_id);
+  if (ap) openApt(ap.id);
+  toast("Удалено");
+}
+
+function setEntr(addressId) {
+  const a = byId(cache.addresses, addressId);
+  openModal(`<h2>Подъезды</h2>
+    <label>Количество подъездов</label><input id="en-num" type="number" min="0" max="20" inputmode="numeric" value="${a && a.entrances ? a.entrances : ""}">
+    <p class="sub">После сохранения для каждого подъезда задайте диапазон квартир</p>
+    <div class="modal-actions">
+      <button class="btn" id="en-save">Сохранить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("en-save").onclick = async () => {
+    const n = parseInt($("en-num").value, 10) || 0;
+    if (n < 0 || n > 20) return toast("От 0 до 20 подъездов");
+    const { error } = await sb.from("addresses").update({ entrances: n }).eq("id", addressId);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(addressId, "Изменён адрес", "подъездов: " + n);
+    await refreshAll(); await renderAptPane(addressId); toast("Сохранено");
+  };
+}
+
+function setAptRange(addressId, entrance) {
+  const aps = cache.apt.filter(x => x.entrance === entrance);
+  const nums = aps.map(x => x.number).sort((x, y) => x - y);
+  openModal(`<h2>Подъезд ${entrance} — квартиры</h2>
+    <p class="sub">Укажите номера квартир этого подъезда — будет создан список квартир</p>
+    <label>С квартиры №</label><input id="ar-from" type="number" min="1" inputmode="numeric" value="${nums.length ? nums[0] : ""}">
+    <label>По квартиру №</label><input id="ar-to" type="number" min="1" inputmode="numeric" value="${nums.length ? nums[nums.length - 1] : ""}">
+    <div class="modal-actions">
+      <button class="btn" id="ar-save">Применить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("ar-save").onclick = async () => {
+    const f = parseInt($("ar-from").value, 10), t = parseInt($("ar-to").value, 10);
+    if (!(f >= 1 && t >= f)) return toast("Укажите диапазон: «с» не больше «по»");
+    const toDel = aps.filter(x => x.number < f || x.number > t);
+    const busy = toDel.filter(x => (cache.aptEq || []).some(e => e.apartment_id === x.id));
+    const rows = [];
+    for (let n = f; n <= t; n++) if (!aps.some(x => x.number === n)) rows.push({ address_id: addressId, entrance, number: n, created_by: me.id });
+    if (rows.length) {
+      const { error } = await sb.from("apartments").insert(rows);
+      if (error) return toast("Ошибка: " + error.message);
+    }
+    for (const x of toDel) {
+      if ((cache.aptEq || []).some(e => e.apartment_id === x.id)) continue;
+      await sb.from("apartments").delete().eq("id", x.id);
+    }
+    await logEvent(addressId, "Квартиры подъезда", `подъезд ${entrance}: кв. ${f}–${t}`);
+    await refreshAll(); await renderAptPane(addressId);
+    closeModal();
+    toast(busy.length ? `Готово; ${busy.length} кв. вне диапазона остались — в них есть оборудование` : "Готово");
+  };
+}
+
+/* ================= ПОИСК ПОЗИЦИИ КАТАЛОГА (v3) ================= */
+
+function aeSuggest() {
+  const box = $("ae-sugg");
+  if (!box) return;
+  const q = (($("ae-item-name") || {}).value || "").toLowerCase().trim();
+  if (!q) { box.innerHTML = ""; return; }
+  const items = cache.models.filter(m => m.name.toLowerCase().includes(q)).slice(0, 12);
+  box.innerHTML = items.length
+    ? items.map(m => `<div class="sugg-it" onclick="pickAeItem('${m.id}')">${esc(m.name)} <span class="sub">· ${esc(catLabel(m.category))}</span></div>`).join("")
+    : `<div class="sugg-it">В каталоге нет такого — добавьте «+ Новая позиция»</div>`;
+}
+function pickAeItem(id) {
+  aeSelId = id;
+  const m = byId(cache.models, id);
+  if (m) {
+    if ($("ae-item-name")) $("ae-item-name").value = m.name;
+    if ($("ae-unit-hint")) $("ae-unit-hint").textContent = m.unit;
+  }
+  if ($("ae-sugg")) $("ae-sugg").innerHTML = "";
 }
 
 /* ================= ОТЧЁТ ================= */
