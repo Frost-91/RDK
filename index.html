@@ -200,6 +200,11 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 const SB_URL = "https://ebxpzuvjuncnwvwpaotf.supabase.co";
 const SB_KEY = "sb_publishable_amRV8xh2giu3pLFN6DBumw_3DFLEKcJ";
 
+/* Яндекс Карты (JS API) — ключ для интерактивной карты в окне координат (v4.1) */
+const YMAPS_KEY = "3853a802-db16-447a-8529-dd2820c1a102";
+/* ключ HTTP Геокодера (v4.1) для поиска адресов с подсказками; пусто = поиск через OpenStreetMap */
+let YGEO_KEY = "7a218f9b-e0d8-4f99-926f-1b9a8118f737";
+
 let sb;
 try {
   sb = supabase.createClient(SB_URL, SB_KEY);
@@ -216,11 +221,11 @@ const ASTAT = { in_progress: ["В работе", "#4da3ff"], done: ["Завер�
 const UNITS = ["шт", "м"];
 const PLACES = ["Техэтаж", "Подвал", "Цоколь", "1 этаж", "2 этаж", "3 этаж", "4 этаж", "5 этаж",
   "Крыша", "Улица/фасад", "Въезд/выезд", "Другое"];
-const ROLES = { admin: "Администратор", editor: "Редактор", viewer: "Наблюдатель" };
+const ROLES = { admin: "Администратор", editor: "Редактор", viewer: "Наблюдатель", none: "Отключён" };
 
 let me = null;
 const cache = { profiles: [], brigades: [], types: [], models: [], addrEquip: [], addresses: [],
-  checkTpl: [], checkTplItems: [], addrChecks: [], photos: [] };
+  checkTpl: [], checkTplItems: [], addrChecks: [], photos: [], invites: [] };
 const ui = { tab: "addresses", filterType: "", filterStatus: "", filterBrig: "", search: "", addr: null };
 
 /* ---------- помощники ---------- */
@@ -265,7 +270,7 @@ function isEditor() { return ["admin", "editor"].includes(myRole()); }
 
 /* ---------- загрузка данных ---------- */
 async function refreshAll() {
-  const [prof, brig, typ, mod, ae, ad, ct, cti, ac, ph] = await Promise.all([
+  const [prof, brig, typ, mod, ae, ad, ct, cti, ac, ph, inv] = await Promise.all([
     sb.from("profiles").select("*"),
     sb.from("brigades").select("*").order("name"),
     sb.from("address_types").select("*").order("sort"),
@@ -275,13 +280,15 @@ async function refreshAll() {
     sb.from("checklist_templates").select("*").order("sort"),
     sb.from("checklist_template_items").select("*").order("sort"),
     sb.from("address_checklist_items").select("*").order("sort"),
-    sb.from("photos").select("*").order("created_at", { ascending: false })
+    sb.from("photos").select("*").order("created_at", { ascending: false }),
+    sb.from("invites").select("*").order("created_at", { ascending: false })
   ]);
   cache.profiles = prof.data || []; cache.brigades = brig.data || [];
   cache.types = typ.data || []; cache.models = mod.data || [];
   cache.addrEquip = ae.data || []; cache.addresses = ad.data || [];
   cache.checkTpl = ct.data || []; cache.checkTplItems = cti.data || [];
   cache.addrChecks = ac.data || []; cache.photos = ph.data || [];
+  cache.invites = inv.data || [];
 }
 
 async function logEvent(address_id, action, details) {
@@ -289,7 +296,7 @@ async function logEvent(address_id, action, details) {
 }
 
 /* ---------- роутинг ---------- */
-const TABS = [["addresses", "🏠", "Адреса"], ["catalog", "🔧", "Оборудование"], ["team", "👥", "Команда"], ["report", "📊", "Отчёт"]];
+const TABS = [["addresses", "🏠", "Адреса"], ["catalog", "🔧", "Оборудование"], ["team", "👥", "Команда"], ["cabinet", "👤", "Кабинет"], ["report", "📊", "Отчёт"]];
 function renderNav() {
   $("nav").innerHTML = TABS.map(([id, icon, label]) =>
     `<button class="${ui.tab === id ? "active" : ""}" onclick="showTab('${id}')"><span class="ni">${icon}</span>${label}</button>`).join("");
@@ -302,6 +309,7 @@ function showTab(name, keep) {
   if (name === "addresses") renderAddresses(c);
   if (name === "catalog") renderCatalog(c);
   if (name === "team") renderTeam(c);
+  if (name === "cabinet") renderCabinet(c);
   if (name === "report") renderReport(c);
   window.scrollTo(0, 0);
 }
@@ -314,16 +322,33 @@ async function doLogin() {
   if (error) return toast("Ошибка входа: " + error.message);
   await startApp();
 }
+let joinToken = "";
+function parseJoinToken() {
+  const m = (location.hash || "").match(/join=([A-Za-z0-9_-]+)/);
+  return m ? m[1] : "";
+}
+async function claimInvite(token) {
+  const { data: role, error } = await sb.rpc("invite_claim", { p_token: token });
+  if (error) return toast("Ошибка приглашения: " + error.message);
+  if (role) toast("Приглашение применено: " + (ROLES[role] || role));
+}
 async function doRegister() {
   const name = $("rg-name").value.trim(), email = $("rg-email").value.trim(),
     pass = $("rg-pass").value, code = $("rg-code").value.trim();
   if (!name || !email || pass.length < 6) return toast("Заполните поля; пароль от 6 символов", true);
-  const { data: allowed } = await sb.rpc("register_allowed", { code: code });
-  if (!allowed) return toast("Код приглашения неверный", true);
+  const invToken = joinToken;
+  if (invToken) {
+    const { data: inv } = await sb.rpc("invite_info", { p_token: invToken });
+    if (!inv || !inv.role) return toast("Ссылка-приглашение недействительна или уже использована", true);
+  } else {
+    const { data: allowed } = await sb.rpc("register_allowed", { code: code });
+    if (!allowed) return toast("Код приглашения неверный", true);
+  }
   const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name } } });
   if (error) return toast("Ошибка: " + error.message, false);
   if (!data || !data.session) {
     if (data && data.user && !data.user.email_confirmed_at) {
+      if (invToken) { try { localStorage.setItem("rdk-pending-invite", invToken); } catch (e) {} }
       return toast("Аккаунт создан, но нужно подтвердить email. Проверьте почту — или отключите подтверждение в Supabase: Authentication → Providers → Email → Confirm email выключить.", true);
     }
     if (data && data.user) {
@@ -333,6 +358,7 @@ async function doRegister() {
     }
     return toast("Не удалось создать сессию — попробуйте войти.", true);
   }
+  if (invToken) await claimInvite(invToken);
   await startApp();
 }
 function switchAuth(reg) {
@@ -349,6 +375,18 @@ async function startApp() {
   if (!p) { // профиль ещё не создан триггером (редкий случай) — создаём сами
     await sb.from("profiles").insert({ id: me.id, full_name: (me.user_metadata || {}).full_name || "" });
   }
+  if ((p || {}).role === "none") {
+    toast("Аккаунт отключён администратором", true);
+    await sb.auth.signOut();
+    me = null;
+    renderAuth();
+    return;
+  }
+  const pend = (() => { try { return localStorage.getItem("rdk-pending-invite"); } catch (e) { return null; } })();
+  if (pend) {
+    try { localStorage.removeItem("rdk-pending-invite"); } catch (e) {}
+    await claimInvite(pend);
+  }
   await refreshAll();
   $("auth-screen").classList.add("hidden");
   $("main-app").classList.remove("hidden");
@@ -359,20 +397,25 @@ async function startApp() {
 function renderAuth() {
   $("auth-screen").classList.remove("hidden");
   $("main-app").classList.add("hidden");
+  const t = parseJoinToken();
+  if (t) {
+    joinToken = t;
+    const old = document.getElementById("join-badge");
+    if (old) old.remove();
+    sb.rpc("invite_info", { p_token: t }).then(({ data: inv }) => {
+      if (!inv || !inv.role) return;
+      const box = $("reg-box");
+      if (!box) return;
+      box.insertAdjacentHTML("afterbegin", `<div id="join-badge" class="badge" style="display:block;text-align:center;margin-bottom:8px">✅ Вы приглашены — роль: ${ROLES[inv.role] || inv.role}</div>`);
+      if ($("rg-code")) $("rg-code").style.display = "none";
+    }).catch(() => {});
+  }
 }
 
 /* ---------- профиль (шапка) ---------- */
 function renderTop() {
-  const p = byId(cache.profiles, me.id) || {};
   $("top-right").innerHTML =
-    `<button class="icon-btn" onclick="openProfile()">👤</button>`;
-}
-function openProfile() {
-  const p = byId(cache.profiles, me.id) || {};
-  openModal(`<h2>Профиль</h2>
-    <p class="sub">${esc(p.full_name || "")} — ${ROLES[p.role || "editor"]}</p>
-    <button class="btn secondary" onclick="doLogout()">Выйти</button>
-    <button class="btn secondary" onclick="closeModal()">Закрыть</button>`);
+    `<button class="icon-btn" onclick="showTab('cabinet')">👤</button>`;
 }
 
 </script>
@@ -525,8 +568,26 @@ function renderEqByPlace(addressId) {
   }
   return [...groups.entries()]
     .sort((a, b) => (a[1].sort[0] - b[1].sort[0]) || (a[1].sort[1] - b[1].sort[1]) || (a[1].sort[2] - b[1].sort[2]))
-    .map(([title, gr]) => `<div style="margin-top:10px"><div class="section-title" style="font-size:13px">📍 ${esc(title)} · ${gr.items.length}</div>${gr.items.map(eqRowHtml).join("")}</div>`)
+    .map(([title, gr], gi) => {
+      if (!ui.eqOpen) ui.eqOpen = {};
+      const key = addressId + "|" + title;
+      const open = !!ui.eqOpen[key];
+      return `<div style="margin-top:10px">
+        <div id="eqh-${gi}" class="section-title" style="font-size:13px;cursor:pointer;user-select:none" onclick="toggleEqGroup('${addressId}',${gi},'${esc(title)}',${gr.items.length})">${open ? "▾" : "▸"} 📍 ${esc(title)} · ${gr.items.length}</div>
+        <div id="eqg-${gi}" style="${open ? "" : "display:none"}">${gr.items.map(eqRowHtml).join("")}</div>
+      </div>`;
+    })
     .join("");
+}
+function toggleEqGroup(addressId, gi, title, count) {
+  if (!ui.eqOpen) ui.eqOpen = {};
+  const key = addressId + "|" + title;
+  ui.eqOpen[key] = !ui.eqOpen[key];
+  const open = ui.eqOpen[key];
+  const box = $("eqg-" + gi);
+  if (box) box.style.display = open ? "" : "none";
+  const head = $("eqh-" + gi);
+  if (head) head.innerHTML = `${open ? "▾" : "▸"} 📍 ${esc(title)} · ${count}`;
 }
 function injectAdaptiveCss() {
   if (adaptiveCssDone) return;
@@ -1164,10 +1225,15 @@ function geoEdit(addressId) {
   openModal(`<h2>Координаты</h2>
     ${a.lat && a.lng ? `<p class="sub">Сейчас: ${a.lat}, ${a.lng} — <a href="https://yandex.ru/maps/?pt=${a.lng},${a.lat}&z=17" target="_blank" rel="noopener" style="color:var(--accent)">на карте</a></p>` : `<p class="sub">Координаты не заданы</p>`}
     <button class="btn" style="width:100%" onclick="applyGps('${addressId}', true)">📍 Моё местоположение</button>
+    <div class="sub" style="margin:10px 0 6px">Или коснитесь точки на карте и перетащите её в нужное место</div>
+    <div id="geo-map" style="height:260px;border-radius:12px;overflow:hidden"></div>
+    <div class="sub" style="margin:6px 0">Точка: <span id="geo-cur">${a.lat && a.lng ? a.lat + ", " + a.lng : "не задана"}</span></div>
+    <button class="btn" style="width:100%" onclick="saveGeoMap('${addressId}')">💾 Сохранить точку на карте</button>
     <div style="height:10px"></div>
     <label>Или введите адрес — выберите из подсказок</label>
     <div class="ae-wrap"><input id="geo-q" placeholder="Например: Рязань, ул. Горная, 12" oninput="geoSearch(this.value)"><div id="geo-sugg" class="sugg"></div></div>
     <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Отмена</button></div>`);
+  initGeoMap(addressId);
 }
 function geoSearch(q) {
   geoSugg = [];
@@ -1182,12 +1248,34 @@ async function geoFetch(q) {
   if (typeof fetch === "undefined") { box.innerHTML = `<div class="sugg-it">Поиск адреса недоступен</div>`; return; }
   box.innerHTML = `<div class="sugg-it">Ищу...</div>`;
   const a = byId(cache.addresses, geoAddrId);
-  const viewbox = a && a.lat && a.lng ? `&viewbox=${a.lng - 0.3},${a.lat + 0.3},${a.lng + 0.3},${a.lat - 0.3}` : "";
-  try {
-    const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ru&countrycodes=ru" + viewbox + "&q=" + encodeURIComponent(q));
-    const arr = await res.json();
-    geoSugg = (arr || []).map(x => ({ lat: parseFloat(x.lat), lng: parseFloat(x.lon), name: x.display_name }));
-  } catch (e) { geoSugg = []; }
+  const near = a && a.lat && a.lng ? { lat: a.lat, lng: a.lng } : { lat: 54.62, lng: 39.78 };
+  const nominatimSearch = async () => {
+    const viewbox = a && a.lat && a.lng ? `&viewbox=${a.lng - 0.3},${a.lat + 0.3},${a.lng + 0.3},${a.lat - 0.3}` : "";
+    try {
+      const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ru&countrycodes=ru" + viewbox + "&q=" + encodeURIComponent(q));
+      const arr = await res.json();
+      geoSugg = (arr || []).map(x => ({ lat: parseFloat(x.lat), lng: parseFloat(x.lon), name: x.display_name }));
+    } catch (e) { geoSugg = []; }
+  };
+  let yOk = false;
+  if (YGEO_KEY) {
+    try {
+      const res = await fetch("https://geocode-maps.yandex.ru/1.x/?apikey=" + encodeURIComponent(YGEO_KEY) + "&format=json&lang=ru_RU&results=6&ll=" + near.lng + "," + near.lat + "&span=0.5,0.3&geocode=" + encodeURIComponent(q));
+      if (res.ok) {
+        const j = await res.json();
+        const col = ((j || {}).response || {}).GeoObjectCollection || {};
+        geoSugg = (col.featureMember || []).map(x => {
+          const go = x.GeoObject || {};
+          const md = (go.metaDataProperty || {}).GeocoderMetaData || {};
+          const pos = (go.Point || {}).pos || "";
+          const ll = pos.split(" ");
+          return ll.length === 2 && md.text ? { lat: parseFloat(ll[1]), lng: parseFloat(ll[0]), name: md.text } : null;
+        }).filter(g => g && g.name);
+        yOk = geoSugg.length > 0;
+      }
+    } catch (e) { yOk = false; }
+  }
+  if (!yOk) await nominatimSearch();
   if ($("geo-sugg")) {
     $("geo-sugg").innerHTML = geoSugg.length
       ? geoSugg.map((g, i) => `<div class="sugg-it" onclick="pickGeo(${i})">${esc(g.name)}</div>`).join("")
@@ -1202,6 +1290,54 @@ function pickGeo(i) {
     await logEvent(geoAddrId, "Координаты обновлены", g.lat + ", " + g.lng);
     await refreshAll(); closeModal(); openAddress(geoAddrId); toast("Координаты сохранены");
   });
+}
+/* Яндекс-карта в окне координат (v4.1): клик/перетаскивание ставит точку */
+let geoMapObj = null, geoPlacemark = null, geoMapsReady = null;
+function loadYMaps() {
+  if (geoMapsReady) return geoMapsReady;
+  if (typeof window === "undefined" || !window.ymaps) {
+    geoMapsReady = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://api-maps.yandex.ru/2.1/?apikey=" + encodeURIComponent(YMAPS_KEY) + "&lang=ru_RU";
+      s.onload = () => window.ymaps.ready(() => resolve());
+      s.onerror = () => reject(new Error("no-load"));
+      document.head.appendChild(s);
+    }).catch(e => { geoMapsReady = null; throw e; });
+  } else geoMapsReady = Promise.resolve();
+  return geoMapsReady;
+}
+async function initGeoMap(addressId) {
+  const box = $("geo-map");
+  if (!box) return;
+  if (geoMapObj) { try { geoMapObj.destroy(); } catch (e) {} geoMapObj = null; geoPlacemark = null; }
+  const a = byId(cache.addresses, addressId);
+  try {
+    await loadYMaps();
+  } catch (e) {
+    box.innerHTML = `<div style="display:flex;height:100%;align-items:center;justify-content:center;color:#8a8f98;font-size:13px;text-align:center;padding:8px">Карта не загрузилась (проверьте интернет) — координаты можно поставить кнопкой «📍 Моё местоположение» или поиском адреса</div>`;
+    return;
+  }
+  const cur = a && a.lat && a.lng ? [a.lat, a.lng] : [54.62, 39.78];
+  geoMapObj = new window.ymaps.Map("geo-map", { center: cur, zoom: a && a.lat && a.lng ? 17 : 12, controls: ["zoomControl", "fullscreenControl"] });
+  geoPlacemark = new window.ymaps.Placemark(cur, { iconContent: "📍" }, { draggable: true, preset: "islands#blueDotIcon" });
+  geoMapObj.geoObjects.add(geoPlacemark);
+  geoPlacemark.events.add("dragend", updGeoFromMap);
+  geoMapObj.events.add("click", e => { geoPlacemark.geometry.setCoordinates(e.get("coords")); updGeoFromMap(); });
+}
+function updGeoFromMap() {
+  if (!geoPlacemark) return;
+  const c = geoPlacemark.geometry.getCoordinates();
+  const lat = Math.round(c[0] * 1000000) / 1000000, lng = Math.round(c[1] * 1000000) / 1000000;
+  if ($("geo-cur")) $("geo-cur").textContent = lat + ", " + lng;
+}
+async function saveGeoMap(addressId) {
+  if (!geoPlacemark) return toast("Карта ещё не загрузилась — попробуйте ещё раз");
+  const c = geoPlacemark.geometry.getCoordinates();
+  const lat = Math.round(c[0] * 1000000) / 1000000, lng = Math.round(c[1] * 1000000) / 1000000;
+  const { error } = await sb.from("addresses").update({ lat, lng }).eq("id", addressId);
+  if (error) return toast("Ошибка: " + error.message);
+  await logEvent(addressId, "Координаты обновлены", lat + ", " + lng);
+  await refreshAll(); closeModal(); openAddress(addressId); toast("Координаты сохранены");
 }
 /* автоматические координаты при создании адреса (если пользователь разрешил доступ) */
 function autoGeo(addressId) {
@@ -1484,7 +1620,7 @@ function renderCatalog(c) {
   c.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
       <h1 style="flex:1">Оборудование</h1>
-      ${canEdit ? `<button class="btn small" onclick="editCatalogItem(null)">+ Позиция</button>` : ""}
+      ${canEdit ? `<button class="btn small" onclick="editCatalogItem(null)">+ Позиция</button><button class="btn secondary small" onclick="importDialog()">⬆ Импорт</button>` : ""}
     </div>
     <p class="sub" style="margin:0 0 8px">Каталог того, чем пользуется бригада. Позиции добавляются на адреса с количеством.</p>
     ${catGroups().map(([ck, cn]) => {
@@ -1493,7 +1629,8 @@ function renderCatalog(c) {
       return `<div class="section-title">${esc(cn)} (${items.length})</div>` +
         items.map(m => `<div class="list-row" onclick="editCatalogItem('${m.id}')">
           <div><div style="font-weight:600">${esc(m.name)}</div>
-          <div class="s">${esc(m.unit)}${m.note ? " · " + esc(m.note) : ""}</div></div><div>›</div></div>`).join("");
+          <div class="s">${esc(m.unit)}${m.note ? " · " + esc(m.note) : ""}</div></div>
+          ${canEdit ? `<div style="display:flex;gap:4px"><button class="icon-btn" title="Удалить позицию" onclick="event.stopPropagation();delCatalogItem('${m.id}')">🗑</button></div><div>›</div>` : "<div>›</div>"}</div>`).join("");
     }).join("") || `<div class="empty">Каталог пуст.<br>Добавьте первую позицию: «+ Позиция»</div>`}
     <div class="section-title" style="margin-top:14px">🧾 Шаблоны чек-листов</div>
     ${cache.checkTpl.length ? cache.checkTpl.map(t => {
@@ -1551,7 +1688,23 @@ function renderTeam(c) {
     <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
       <h1 style="flex:1">Команда</h1>
     </div>
-    ${isAdmin ? `<button class="btn" onclick="newInvite()">🎲 Сгенерировать код приглашения</button>` : ""}
+    ${isAdmin ? `
+    <div class="pane">
+      <div class="section-title">🔗 Приглашения по ссылке</div>
+      <p class="sub" style="margin:0 0 8px">Для каждого коллеги — своя ссылка с личным токеном. Отправьте её кнопкой «Поделиться».</p>
+      ${(cache.invites || []).filter(x => !x.used_by).map(x => {
+        const b = byId(cache.brigades, x.brigade_id);
+        return `<div class="list-row">
+          <div><div style="font-weight:600">${ROLES[x.role] || x.role}${b ? " · " + esc(b.name) : ""}</div>
+          <div class="s">создано ${fmtDT(x.created_at)}${x.note ? " · " + esc(x.note) : ""}</div></div>
+          <div style="display:flex;gap:4px">
+            <button class="btn small" onclick="shareInvite('${x.token}', '${x.role}')">📤</button>
+            <button class="icon-btn" onclick="delInvite('${x.id}')">🗑</button>
+          </div></div>`;
+      }).join("") || `<p class="sub">Активных ссылок нет</p>`}
+      <button class="btn small" style="margin-top:8px" onclick="newInviteLink()">+ Ссылка для коллеги</button>
+    </div>
+    <button class="btn secondary" onclick="newInvite()">🎲 Сгенерировать код приглашения</button>` : ""}
     <div class="pane">
       <div class="section-title">👥 Сотрудники (${cache.profiles.length})</div>
       ${cache.profiles.map(p => {
@@ -1620,6 +1773,329 @@ function editBrigade(id) {
   };
 }
 
+/* ================= ИМПОРТ ИЗ PDF / WORD ================= */
+function importDialog() {
+  if (!isEditor()) return toast("Каталог ведут администратор и редакторы");
+  const addrOpts = `<option value="">Только в каталог</option>` + cache.addresses.map(a => `<option value="${a.id}">${esc(a.title)}</option>`).join("");
+  openModal(`<h2>⬆ Импорт оборудования</h2>
+    <p class="sub">Загрузите файл Word (.docx), PDF или текст (.txt/.csv) со списком оборудования — по позиции в строке. Можно указать количество в конце строки (например «Кабель UTP 150 м»).</p>
+    <label>Куда добавить</label><select id="im-addr">${addrOpts}</select>
+    <label>Категория для новых позиций</label><select id="im-cat">${catGroups().map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}</select>
+    <label>Файл</label><input id="im-file" type="file" accept=".pdf,.docx,.doc,.txt,.csv">
+    <div id="im-status" class="sub"></div>
+    <div id="im-preview"></div>
+    <div class="modal-actions">
+      <button class="btn" id="im-apply" style="display:none">Добавить отмеченные</button>
+      <button class="btn secondary" onclick="closeModal()">Закрыть</button>
+    </div>`);
+  $("im-file").addEventListener("change", onImportFile);
+}
+async function onImportFile() {
+  const f = ($("im-file").files || [])[0];
+  if (!f) return;
+  $("im-status").textContent = "Читаю файл…";
+  try {
+    let text = "";
+    const name = (f.name || "").toLowerCase();
+    if (name.endsWith(".pdf")) text = await extractPdfText(f);
+    else if (name.endsWith(".docx")) text = await extractDocxText(f);
+    else if (name.endsWith(".doc")) return ($("im-status").textContent = "Старый формат .doc не читается — пересохраните в .docx");
+    else text = await f.text();
+    if (!text || !text.trim()) return ($("im-status").textContent = "Текст не найден — возможно, PDF без текстового слоя (скан) — такой не читается");
+    importPreview(text);
+  } catch (e) {
+    $("im-status").textContent = "Не удалось прочитать файл: " + (e && e.message || e);
+  }
+}
+async function extractPdfText(f) {
+  if (!window.pdfjsLib) {
+    const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+    await new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = base + "pdf.min.js";
+      s.onload = res;
+      s.onerror = () => rej(new Error("не удалось загрузить модуль PDF (проверьте интернет) — Word (.docx) и текст работают без него"));
+      document.head.appendChild(s);
+    });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
+  }
+  const buf = await f.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  let out = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const tc = await page.getTextContent();
+    let lastY = null;
+    for (const it of tc.items) {
+      const y = it.transform ? it.transform[5] : 0;
+      if (lastY != null && Math.abs(y - lastY) > 2) out += "\n";
+      out += it.str + (it.hasEOL ? "\n" : " ");
+      lastY = y;
+    }
+    out += "\n";
+  }
+  return out;
+}
+async function extractDocxText(f) {
+  const buf = new Uint8Array(await f.arrayBuffer());
+  const xml = await readZipEntry(buf, "word/document.xml");
+  return xml.replace(/<\/w:p>/g, "\n").replace(/<w:tab[^>]*\/>/g, "\t")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+async function readZipEntry(buf, name) {
+  let i = buf.length - 22;
+  for (; i >= 0; i--) if (buf[i] === 0x50 && buf[i + 1] === 0x4b && buf[i + 2] === 0x05 && buf[i + 3] === 0x06) break;
+  if (i < 0) throw new Error("это не ZIP-архив");
+  const entries = buf[i + 10] | (buf[i + 11] << 8);
+  let p = (buf[i + 16] | (buf[i + 17] << 8) | (buf[i + 18] << 16) | (buf[i + 19] << 24)) >>> 0;
+  for (let n = 0; n < entries; n++) {
+    if (buf[p] !== 0x50 || buf[p + 1] !== 0x4b || buf[p + 2] !== 0x01 || buf[p + 3] !== 0x02) break;
+    const method = buf[p + 10] | (buf[p + 11] << 8);
+    const csize = (buf[p + 20] | (buf[p + 21] << 8) | (buf[p + 22] << 16) | (buf[p + 23] << 24)) >>> 0;
+    const nlen = buf[p + 28] | (buf[p + 29] << 8);
+    const elen = buf[p + 30] | (buf[p + 31] << 8);
+    const clen = buf[p + 32] | (buf[p + 33] << 8);
+    const lho = (buf[p + 42] | (buf[p + 43] << 8) | (buf[p + 44] << 16) | (buf[p + 45] << 24)) >>> 0;
+    const fname = new TextDecoder().decode(buf.slice(p + 46, p + 46 + nlen));
+    if (fname === name) {
+      const lnlen = buf[lho + 26] | (buf[lho + 27] << 8);
+      const lelen = buf[lho + 28] | (buf[lho + 29] << 8);
+      const start = lho + 30 + lnlen + lelen;
+      const comp = buf.slice(start, start + csize);
+      if (method === 0) return new TextDecoder("utf-8").decode(comp);
+      if (method !== 8) throw new Error("неизвестный метод сжатия");
+      if (typeof DecompressionStream === "undefined") throw new Error("браузер не поддерживает распаковку — обновите браузер");
+      const ds = new DecompressionStream("deflate-raw");
+      const resp = new Response(new Blob([comp]).stream().pipeThrough(ds));
+      return new TextDecoder("utf-8").decode(await resp.arrayBuffer());
+    }
+    p += 46 + nlen + elen + clen;
+  }
+  throw new Error("в файле не найден текст документа");
+}
+function parseEquipmentLines(text) {
+  const rows = [];
+  for (let line of text.split(/\r?\n/)) {
+    let s = line.replace(/\s+/g, " ").trim();
+    if (s.length < 3) continue;
+    if (/^(п\/п|№|итого|всего|наименование|спецификаци|смета|лист)/i.test(s)) continue;
+    let qty = 1, unit = "шт";
+    const m = s.match(/[-—:]*\s*(\d+(?:[.,]\d+)?)\s*(шт|м|метр\S*)?\s*[.)]*$/i);
+    if (m) {
+      qty = parseFloat(m[1].replace(",", "."));
+      unit = (m[2] || "").toLowerCase().indexOf("м") === 0 ? "м" : "шт";
+      s = s.slice(0, m.index).trim().replace(/[-—:]+$/, "").trim();
+    }
+    if (s.length < 3) continue;
+    if (rows.length >= 200) break;
+    rows.push({ name: s, qty: qty > 0 ? qty : 1, unit });
+  }
+  return rows;
+}
+function importPreview(text) {
+  importRows = parseEquipmentLines(text);
+  $("im-status").textContent = importRows.length ? `Найдено позиций: ${importRows.length}. Проверьте список и нажмите «Добавить отмеченные».` : "Строки не распознаны — файл пуст или таблица нечитаема";
+  if (!importRows.length) { $("im-apply").style.display = "none"; return; }
+  $("im-apply").style.display = "";
+  $("im-preview").innerHTML = importRows.map((r, i) => `
+    <div class="list-row">
+      <div style="display:flex;align-items:center;gap:8px;flex:1">
+        <input type="checkbox" id="im-chk-${i}" checked>
+        <div><div style="font-weight:600">${esc(r.name)}</div></div>
+      </div>
+      <div class="s">${fmtQty(r.qty, r.unit)}</div>
+    </div>`).join("");
+}
+async function importApply() {
+  const cat = $("im-cat").value, addr = $("im-addr").value;
+  const picked = importRows.map((r, i) => [r, ($("im-chk-" + i) || {}).checked]).filter(x => x[1]).map(x => x[0]);
+  if (!picked.length) return toast("Отметьте хотя бы одну позицию");
+  const map = new Map(cache.models.map(m => [m.name.trim().toLowerCase(), m]));
+  let added = 0, linked = 0;
+  for (const r of picked) {
+    let id = (map.get(r.name.toLowerCase()) || {}).id;
+    if (!id) {
+      const res = await sb.from("equipment_catalog").insert({ name: r.name, category: cat, unit: r.unit, note: "" }).select("id").single();
+      if (res.error) return toast("Ошибка: " + res.error.message);
+      id = res.data.id; map.set(r.name.toLowerCase(), { id });
+      added++;
+    }
+    if (addr) {
+      const { error } = await sb.from("address_equipment").insert({ address_id: addr, item_id: id, quantity: r.qty, place: "", is_client: false, note: "", created_by: me.id });
+      if (error) return toast("Ошибка: " + error.message);
+      linked++;
+    }
+  }
+  await refreshAll();
+  await logEvent(addr || null, "Импорт оборудования", `Из файла: +${added} в каталог, ${linked} на объект`);
+  closeModal();
+  toast(`Готово: в каталог ${added ? "+ " + added : "без изменений"}${addr ? ", на объект " + linked : ""}`);
+  if (addr) await openAddress(addr); else showTab("catalog", true);
+}
+
+/* ================= УДАЛЕНИЕ ПОЗИЦИИ КАТАЛОГА ================= */
+async function delCatalogItem(id) {
+  if (!isEditor()) return toast("Каталог ведут администратор и редакторы");
+  const m = byId(cache.models, id);
+  if (!m) return;
+  const used = cache.addrEquip.filter(r => r.item_id === id);
+  if (used.length) {
+    const n = new Set(used.map(r => r.address_id)).size;
+    return toast(`Позиция используется на ${n} объект${n === 1 ? "е" : "ах"} — сначала уберите её с объектов`);
+  }
+  if (!confirm(`Удалить позицию «${m.name}» из каталога?`)) return;
+  const { error } = await sb.from("equipment_catalog").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll();
+  await logEvent(null, "Каталог", `Удалена позиция «${m.name}»`);
+  showTab("catalog", true);
+  toast("Позиция удалена");
+}
+
+/* ================= ПРИГЛАШЕНИЯ ПО ССЫЛКЕ ================= */
+async function newInviteLink() {
+  if (myRole() !== "admin") return toast("Приглашения создаёт администратор");
+  const roleOpts = Object.entries(ROLES).filter(([k]) => k !== "none").map(([k, v]) => `<option value="${k}" ${k === "editor" ? "selected" : ""}>${v}</option>`).join("");
+  const brigOpts = `<option value="">Без бригады</option>` + cache.brigades.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
+  openModal(`<h2>🔗 Ссылка для коллеги</h2>
+    <p class="sub">Для каждого приглашения создаётся свой токен — по ссылке человек получит выбранную роль.</p>
+    <label>Роль</label><select id="iv-role">${roleOpts}</select>
+    <label>Бригада</label><select id="iv-brig">${brigOpts}</select>
+    <label>Примечание (кому)</label><input id="iv-note" placeholder="Например: Серёга, подъезды">
+    <div class="modal-actions">
+      <button class="btn" id="iv-create">Создать ссылку</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("iv-create").onclick = async () => {
+    const role = $("iv-role").value;
+    const { data: token, error } = await sb.rpc("create_invite", {
+      p_role: role, p_brigade_id: $("iv-brig").value || null, p_note: $("iv-note").value.trim()
+    });
+    if (error) return toast("Ошибка: " + error.message);
+    await refreshAll();
+    closeModal();
+    shareInvite(token, role);
+  };
+}
+function inviteUrl(token) {
+  return location.origin + location.pathname + "#join=" + token;
+}
+function shareInvite(token, role) {
+  const url = inviteUrl(token);
+  const text = "Приглашение в РДК: роль " + (ROLES[role] || role) + ". Открой ссылку и зарегистрируйся.";
+  if (navigator.share) {
+    navigator.share({ title: "Приглашение в РДК", text, url }).catch(() => {});
+    return;
+  }
+  openModal(`<h2>📤 Поделиться приглашением</h2>
+    <p class="sub" style="word-break:break-all">${esc(url)}</p>
+    <div style="display:grid;gap:8px">
+      <a class="btn" href="https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}" target="_blank">Telegram</a>
+      <a class="btn" href="https://wa.me/?text=${encodeURIComponent(text + " " + url)}" target="_blank">WhatsApp</a>
+      <button class="btn secondary" onclick="copyInvite('${esc(url)}')">Скопировать ссылку</button>
+      <button class="btn secondary" onclick="closeModal()">Закрыть</button>
+    </div>`);
+}
+function copyInvite(url) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => toast("Ссылка скопирована")).catch(() => toast("Не удалось скопировать — выделите ссылку вручную"));
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = url; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("Ссылка скопирована"); } catch (e) { toast("Не удалось скопировать"); }
+    ta.remove();
+  }
+}
+async function delInvite(id) {
+  if (myRole() !== "admin") return toast("Только администратор");
+  const { error } = await sb.from("invites").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); showTab("team", true); toast("Ссылка удалена");
+}
+
+/* ================= КАБИНЕТ ================= */
+function renderCabinet(c) {
+  const isAdmin = myRole() === "admin";
+  const p = byId(cache.profiles, me.id) || {};
+  const myAddr = cache.addresses.filter(a => a.created_by === me.id).length;
+  const myEq = cache.addrEquip.filter(r => r.created_by === me.id).length;
+  const myCk = cache.addrChecks.filter(r => r.done_by === me.id).length;
+  c.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
+      <h1 style="flex:1">👤 Кабинет</h1>
+    </div>
+    <div class="pane">
+      <div class="section-title">Мои данные</div>
+      <p class="sub" style="margin:0 0 8px">${esc(me.email || "")} · ${ROLES[p.role || "editor"]}</p>
+      <label>Имя</label><input id="cb-name" value="${esc(p.full_name || "")}">
+      <label>Телефон</label><input id="cb-phone" value="${esc(p.phone || "")}" placeholder="+7 900 000-00-00">
+      <label>Должность</label><input id="cb-position" value="${esc(p.position_title || "")}" placeholder="Монтажник, бригадир…">
+      <button class="btn small" style="margin-top:8px" onclick="saveCabinetProfile()">Сохранить данные</button>
+      <button class="btn secondary small" style="margin-top:8px" onclick="changePassword()">Сменить пароль</button>
+      <button class="btn secondary small" style="margin-top:8px" onclick="doLogout()">Выйти</button>
+    </div>
+    <div class="pane">
+      <div class="section-title">📈 Моя статистика</div>
+      <div class="list-row"><div>Объектов создано</div><div class="badge">${myAddr}</div></div>
+      <div class="list-row"><div>Позиций оборудования отмечено</div><div class="badge">${myEq}</div></div>
+      <div class="list-row"><div>Пунктов чек-листов закрыто</div><div class="badge">${myCk}</div></div>
+    </div>
+    ${isAdmin ? `<div class="pane">
+      <div class="section-title">🛠 Пользователи</div>
+      ${cache.profiles.map(u => `<div class="list-row">
+        <div><div style="font-weight:600">${esc(u.full_name || "—")}</div>
+        <div class="s">${ROLES[u.role] || ""}${u.phone ? " · " + esc(u.phone) : ""}</div></div>
+        <div style="display:flex;gap:4px">
+          <button class="btn small" onclick="editProfile('${u.id}')">Роль</button>
+          <button class="btn secondary small" onclick="toggleUserRole('${u.id}')">${u.role === "none" ? "Включить" : "Отключить"}</button>
+        </div></div>`).join("")}
+    </div>` : ""}
+    ${isAdmin ? `<div class="pane">
+      <div class="section-title">📊 Сводка по команде</div>
+      <div class="list-row"><div>Сотрудников</div><div class="badge">${cache.profiles.filter(u => u.role !== "none").length}</div></div>
+      <div class="list-row"><div>Объектов всего</div><div class="badge">${cache.addresses.length}</div></div>
+      <div class="list-row"><div>В работе</div><div class="badge">${cache.addresses.filter(a => a.status === "in_progress").length}</div></div>
+      <div class="list-row"><div>Завершено</div><div class="badge">${cache.addresses.filter(a => a.status === "done").length}</div></div>
+      <div class="list-row"><div>Позиций в каталоге</div><div class="badge">${cache.models.length}</div></div>
+      <div class="list-row"><div>Записей оборудования на объектах</div><div class="badge">${cache.addrEquip.length}</div></div>
+    </div>` : ""}`;
+}
+async function saveCabinetProfile() {
+  const name = $("cb-name").value.trim();
+  if (!name) return toast("Введите имя");
+  const { error } = await sb.from("profiles").update({
+    full_name: name, phone: $("cb-phone").value.trim(), position_title: $("cb-position").value.trim()
+  }).eq("id", me.id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); renderTop(); toast("Сохранено");
+}
+async function changePassword() {
+  openModal(`<h2>Смена пароля</h2>
+    <label>Новый пароль (от 6 символов)</label><input id="pw-new" type="password">
+    <div class="modal-actions">
+      <button class="btn" id="pw-save">Сменить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("pw-save").onclick = async () => {
+    const pw = $("pw-new").value;
+    if (pw.length < 6) return toast("Пароль от 6 символов");
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) return toast("Ошибка: " + error.message);
+    closeModal(); toast("Пароль изменён");
+  };
+}
+async function toggleUserRole(id) {
+  if (myRole() !== "admin") return toast("Только администратор");
+  const p = byId(cache.profiles, id);
+  if (!p) return;
+  if (p.id === me.id) return toast("Нельзя отключить самого себя");
+  const newRole = p.role === "none" ? "editor" : "none";
+  const { error } = await sb.from("profiles").update({ role: newRole }).eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); renderCabinet($("content")); toast("Сохранено");
+}
+
 /* автозапуск: при активной сессии приложение открывается сразу, без повторного входа */
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => { startApp(); });
@@ -1627,5 +2103,6 @@ if (document.readyState === "loading") {
   startApp();
 }
 
+</script>
 </script>
 </html>
