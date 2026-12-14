@@ -339,7 +339,8 @@ async function doRegister() {
   const invToken = joinToken;
   if (invToken) {
     const { data: inv } = await sb.rpc("invite_info", { p_token: invToken });
-    if (!inv || !inv.role) return toast("Ссылка-приглашение недействительна или уже использована", true);
+    const row = Array.isArray(inv) ? inv[0] : inv;
+    if (!row || !row.role) return toast("Ссылка-приглашение недействительна или уже использована", true);
   } else {
     const { data: allowed } = await sb.rpc("register_allowed", { code: code });
     if (!allowed) return toast("Код приглашения неверный", true);
@@ -405,10 +406,11 @@ function renderAuth() {
     const old = document.getElementById("join-badge");
     if (old) old.remove();
     sb.rpc("invite_info", { p_token: t }).then(({ data: inv }) => {
-      if (!inv || !inv.role) return;
+      const row = Array.isArray(inv) ? inv[0] : inv;
+      if (!row || !row.role) return;
       const box = $("reg-box");
       if (!box) return;
-      box.insertAdjacentHTML("afterbegin", `<div id="join-badge" class="badge" style="display:block;text-align:center;margin-bottom:8px">✅ Вы приглашены — роль: ${ROLES[inv.role] || inv.role}</div>`);
+      box.insertAdjacentHTML("afterbegin", `<div id="join-badge" class="badge" style="display:block;text-align:center;margin-bottom:8px">✅ Вы приглашены — роль: ${ROLES[row.role] || row.role}</div>`);
       if ($("rg-code")) $("rg-code").style.display = "none";
     }).catch(() => {});
   }
