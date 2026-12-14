@@ -400,6 +400,8 @@ function renderAuth() {
   const t = parseJoinToken();
   if (t) {
     joinToken = t;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    if (typeof switchAuth === "function") switchAuth(true);
     const old = document.getElementById("join-badge");
     if (old) old.remove();
     sb.rpc("invite_info", { p_token: t }).then(({ data: inv }) => {
