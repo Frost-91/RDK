@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="preconnect" href="https://ebxpzuvjuncnwvwpaotf.supabase.co">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>РДК</title>
@@ -127,10 +128,20 @@ label { font-size:14px; color:var(--muted); font-weight:600; }
 .auth-toggle { text-align:center; color:var(--accent); margin-top:14px; cursor:pointer; font-size:15px; }
 .hidden { display:none !important; }
 
+.chk-box{min-width:26px;height:26px;border:1.5px solid #55607a;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;flex-shrink:0}
+.chk-box.on{background:var(--accent);border-color:var(--accent)}
+.ph-grid{display:flex;flex-wrap:wrap;gap:8px}
+.ph{width:76px;height:76px;object-fit:cover;border-radius:10px;cursor:pointer;border:1px solid rgba(255,255,255,.12)}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 4px}
+.stat{background:var(--panel2);border-radius:12px;padding:10px;text-align:center}
+.stat .n{font-size:22px;font-weight:800}
+.stat .s{font-size:12px;color:var(--muted)}
+.fselect{background:var(--panel2);border:1px solid rgba(255,255,255,.15);color:inherit;border-radius:10px;padding:8px;font-size:14px;width:100%;margin-top:6px}
 </style>
 </head>
 <body>
-<div id="auth-screen">
+<div id="boot-loading" style="display:flex;align-items:center;justify-content:center;min-height:70vh;font-size:14px;color:#8a93a2">⏳ Загрузка…</div>
+<div id="auth-screen" class="hidden">
   <div class="logo-big">РДК</div>
   <div class="logo-sub">Учёт адресов и оборудования монтажных бригад</div>
   <div id="login-box">
@@ -185,11 +196,18 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 `);let e=await s.signMessage(new TextEncoder().encode(t),`utf8`);if(!e||!(e instanceof Uint8Array))throw Error(`@supabase/auth-js: Wallet signMessage() API returned an recognized value`);n=e}}try{let{data:r,error:i}=await Y(this.fetch,`POST`,`${this.url}/token?grant_type=web3`,{headers:this.headers,body:Object.assign({chain:`solana`,message:t,signature:B(n)},e.options?.captchaToken?{gotrue_meta_security:{captcha_token:e.options?.captchaToken}}:null),xform:X});if(i)throw i;if(!r||!r.session||!r.user){let e=new z;return this._returnResult({data:{user:null,session:null},error:e})}return r.session&&(await this._saveSession(r.session),await this._notifyAllSubscribers(`SIGNED_IN`,r.session)),this._returnResult({data:Object.assign({},r),error:i})}catch(e){if(F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}}async _exchangeCodeForSession(e,t){let n=t?.flowId!=null,r=n?Zr(t?.flowId):V()?Zr(zr(window.location.href)[P]):null;n&&!r&&this._debug(`#_exchangeCodeForSession()`,`provided flowId is not a valid flow id`,t?.flowId);let{verifier:i,flowId:a}=n&&!r?{verifier:null,flowId:null}:await ri(this.storage,this.storageKey,r),[o,s]=(i??``).split(`/`);try{if(!o&&this.flowType===`pkce`)throw new gr;let{data:t,error:n}=await Y(this.fetch,`POST`,`${this.url}/token?grant_type=pkce`,{headers:this.headers,body:{auth_code:e,code_verifier:o},xform:X});if(await K(this.storage,this.storageKey,a),n)throw n;if(!t||!t.session||!t.user){let e=new z;return this._returnResult({data:{user:null,session:null,redirectType:null},error:e})}return t.session&&(await this._saveSession(t.session),await this._notifyAllSubscribers(s===`recovery`?`PASSWORD_RECOVERY`:`SIGNED_IN`,t.session)),this._returnResult({data:Object.assign(Object.assign({},t),{redirectType:s??null}),error:n})}catch(e){if(await K(this.storage,this.storageKey,a),F(e))return this._returnResult({data:{user:null,session:null,redirectType:null},error:e});throw e}}async signInWithIdToken(e){try{let{options:t,provider:n,token:r,access_token:i,nonce:a}=e,{data:o,error:s}=await Y(this.fetch,`POST`,`${this.url}/token?grant_type=id_token`,{headers:this.headers,body:{provider:n,id_token:r,access_token:i,nonce:a,gotrue_meta_security:{captcha_token:t?.captchaToken}},xform:X});if(s)return this._returnResult({data:{user:null,session:null},error:s});if(!o||!o.session||!o.user){let e=new z;return this._returnResult({data:{user:null,session:null},error:e})}return o.session&&(await this._saveSession(o.session),await this._notifyAllSubscribers(`SIGNED_IN`,o.session)),this._returnResult({data:o,error:s})}catch(e){if(F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}}async signInWithOtp(e){let t=null;try{if(`email`in e){let{email:n,options:r}=e,i=null,a=null;this.flowType===`pkce`&&([i,a,t]=await this._getCodeChallengeAndMethod());let{error:o}=await Y(this.fetch,`POST`,`${this.url}/otp`,{headers:this.headers,body:{email:n,data:r?.data??{},create_user:r?.shouldCreateUser??!0,gotrue_meta_security:{captcha_token:r?.captchaToken},code_challenge:i,code_challenge_method:a},redirectTo:this._maybeAppendFlowIdToRedirect(r?.emailRedirectTo,t)});return this._returnResult({data:{user:null,session:null},error:o})}if(`phone`in e){let{phone:t,options:n}=e,{data:r,error:i}=await Y(this.fetch,`POST`,`${this.url}/otp`,{headers:this.headers,body:{phone:t,data:n?.data??{},create_user:n?.shouldCreateUser??!0,gotrue_meta_security:{captcha_token:n?.captchaToken},channel:n?.channel??`sms`}});return this._returnResult({data:{user:null,session:null,messageId:r?.message_id},error:i})}throw new fr(`You must provide either an email or phone number.`)}catch(e){if(await K(this.storage,this.storageKey,t),F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}}async verifyOtp(e){try{let t,n;`options`in e&&(t=e.options?.redirectTo,n=e.options?.captchaToken);let{data:r,error:i}=await Y(this.fetch,`POST`,`${this.url}/verify`,{headers:this.headers,body:Object.assign(Object.assign({},e),{gotrue_meta_security:{captcha_token:n}}),redirectTo:t,xform:X});if(i)throw i;if(!r)throw Error(`An error occurred on token verification.`);let a=r.session,o=r.user;return a?.access_token&&(await this._saveSession(a),await this._notifyAllSubscribers(e.type==`recovery`?`PASSWORD_RECOVERY`:`SIGNED_IN`,a)),this._returnResult({data:{user:o,session:a},error:null})}catch(e){if(F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}}async signInWithSSO(e){let t=null;try{let n=null,r=null;this.flowType===`pkce`&&([n,r,t]=await this._getCodeChallengeAndMethod());let i=await Y(this.fetch,`POST`,`${this.url}/sso`,{body:Object.assign(Object.assign(Object.assign(Object.assign(Object.assign({},`providerId`in e?{provider_id:e.providerId}:null),`domain`in e?{domain:e.domain}:null),{redirect_to:this._maybeAppendFlowIdToRedirect(e.options?.redirectTo,t)}),e?.options?.captchaToken?{gotrue_meta_security:{captcha_token:e.options.captchaToken}}:null),{skip_http_redirect:!0,code_challenge:n,code_challenge_method:r}),headers:this.headers,xform:xi});return i.data?.url&&V()&&!e.options?.skipBrowserRedirect&&window.location.assign(i.data.url),this._returnResult(i)}catch(e){if(await K(this.storage,this.storageKey,t),F(e))return this._returnResult({data:null,error:e});throw e}}async reauthenticate(){return await this.initializePromise,this.lock==null?await this._reauthenticate():await this._acquireLock(this.lockAcquireTimeout,async()=>await this._reauthenticate())}async _reauthenticate(){try{return await this._useSession(async e=>{let{data:{session:t},error:n}=e;if(n)throw n;if(!t)throw new R;let{error:r}=await Y(this.fetch,`GET`,`${this.url}/reauthenticate`,{headers:this.headers,jwt:t.access_token});return this._returnResult({data:{user:null,session:null},error:r})})}catch(e){if(F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}}async resend(e){let t=null;try{let n=`${this.url}/resend`;if(`email`in e){let{email:r,type:i,options:a}=e,o=null,s=null;this.flowType===`pkce`&&([o,s,t]=await this._getCodeChallengeAndMethod());let{error:c}=await Y(this.fetch,`POST`,n,{headers:this.headers,body:{email:r,type:i,gotrue_meta_security:{captcha_token:a?.captchaToken},code_challenge:o,code_challenge_method:s},redirectTo:this._maybeAppendFlowIdToRedirect(a?.emailRedirectTo,t)});return c&&await K(this.storage,this.storageKey,t),this._returnResult({data:{user:null,session:null},error:c})}else if(`phone`in e){let{phone:t,type:r,options:i}=e,{data:a,error:o}=await Y(this.fetch,`POST`,n,{headers:this.headers,body:{phone:t,type:r,gotrue_meta_security:{captcha_token:i?.captchaToken}}});return this._returnResult({data:{user:null,session:null,messageId:a?.message_id},error:o})}throw new fr(`You must provide either an email or phone number and a type`)}catch(e){if(await K(this.storage,this.storageKey,t),F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}}async getSession(){return await this.initializePromise,this.lock==null?await this._useSession(async e=>e):await this._acquireLock(this.lockAcquireTimeout,async()=>this._useSession(async e=>e))}async _acquireLock(e,t){this._debug(`#_acquireLock`,`begin`,e);try{if(this.lockAcquired){let e=this.pendingInLock.length?this.pendingInLock[this.pendingInLock.length-1]:Promise.resolve(),n=(async()=>(await e,await t()))();return this.pendingInLock.push((async()=>{try{await n}catch{}})()),n}return await this.lock(`lock:${this.storageKey}`,e,async()=>{this._debug(`#_acquireLock`,`lock acquired for storage key`,this.storageKey);try{this.lockAcquired=!0;let e=t();for(this.pendingInLock.push((async()=>{try{await e}catch{}})()),await e;this.pendingInLock.length;){let e=[...this.pendingInLock];await Promise.all(e),this.pendingInLock.splice(0,e.length)}return await e}finally{this._debug(`#_acquireLock`,`lock released for storage key`,this.storageKey),this.lockAcquired=!1}})}finally{this._debug(`#_acquireLock`,`end`)}}async _useSession(e){this._debug(`#_useSession`,`begin`);try{return await e(await this.__loadSession())}finally{this._debug(`#_useSession`,`end`)}}async __loadSession(){this._debug(`#__loadSession()`,`begin`),this.lock!=null&&!this.lockAcquired&&this._debug(`#__loadSession()`,`used outside of an acquired lock!`,Error().stack);try{let e=null,t=await W(this.storage,this.storageKey);if(this._debug(`#getSession()`,`session from storage`,t),t!==null&&(this._isValidSession(t)?e=t:(this._debug(`#getSession()`,`session from storage is not valid`),await this._removeSession())),!e)return{data:{session:null},error:null};let n=e.expires_at?e.expires_at*1e3-Date.now()<rr:!1;if(this._debug(`#__loadSession()`,`session has${n?``:` not`} expired`,`expires_at`,e.expires_at),!n)return{data:{session:await this._hydrateSessionUser(e)},error:null};let{data:r,error:i}=await this._callRefreshToken(e.refresh_token);if(i){let e=await W(this.storage,this.storageKey);return e&&this._isValidSession(e)&&e.expires_at&&e.expires_at*1e3>Date.now()?this._returnResult({data:{session:await this._hydrateSessionUser(e)},error:null}):this._returnResult({data:{session:null},error:i})}return this._returnResult({data:{session:r},error:null})}finally{this._debug(`#__loadSession()`,`end`)}}async _hydrateSessionUser(e){if(this.userStorage){let t=await W(this.userStorage,this.storageKey+`-user`);e.user=t?.user?t.user:pi()}if(this.storage.isServer&&e.user&&!e.user.__isUserNotAvailableProxy){let t={value:this.suppressGetSessionWarning};e.user=mi(e.user,t),t.value&&(this.suppressGetSessionWarning=!0)}return e}async getUser(e){if(e)return await this._getUser(e);await this.initializePromise;let t;return t=this.lock==null?await this._getUser():await this._acquireLock(this.lockAcquireTimeout,async()=>await this._getUser()),t.data.user&&(this.suppressGetSessionWarning=!0),t}async _getUser(e){try{return e?await Y(this.fetch,`GET`,`${this.url}/user`,{headers:this.headers,jwt:e,xform:Z}):await this._useSession(async e=>{let{data:t,error:n}=e;if(n)throw n;return!t.session?.access_token&&!this.hasCustomAuthorizationHeader?{data:{user:null},error:new R}:await Y(this.fetch,`GET`,`${this.url}/user`,{headers:this.headers,jwt:t.session?.access_token??void 0,xform:Z})})}catch(e){if(F(e))return dr(e)&&await this._removeSession(),this._returnResult({data:{user:null},error:e});throw e}}async updateUser(e,t={}){return await this.initializePromise,this.lock==null?await this._updateUser(e,t):await this._acquireLock(this.lockAcquireTimeout,async()=>await this._updateUser(e,t))}async _updateUser(e,t={}){let n=null;try{return await this._useSession(async r=>{let{data:i,error:a}=r;if(a)throw a;if(!i.session)throw new R;let o=i.session,s=null,c=null;this.flowType===`pkce`&&e.email!=null&&([s,c,n]=await this._getCodeChallengeAndMethod());let{data:l,error:u}=await Y(this.fetch,`PUT`,`${this.url}/user`,{headers:this.headers,redirectTo:this._maybeAppendFlowIdToRedirect(t?.emailRedirectTo,n),body:Object.assign(Object.assign({},e),{code_challenge:s,code_challenge_method:c}),jwt:o.access_token,xform:Z});if(u)throw u;return o.user=l.user,await this._saveSession(o),await this._notifyAllSubscribers(`USER_UPDATED`,o),this._returnResult({data:{user:o.user},error:null})})}catch(e){if(await K(this.storage,this.storageKey,n),F(e))return this._returnResult({data:{user:null},error:e});throw e}}async setSession(e){return await this.initializePromise,this.lock==null?await this._setSession(e):await this._acquireLock(this.lockAcquireTimeout,async()=>await this._setSession(e))}async _setSession(e){try{if(!e.access_token||!e.refresh_token)throw new R;let t=Date.now()/1e3,n=t,r=!0,i=null,{payload:a}=Ur(e.access_token);if(a.exp&&(n=a.exp,r=n<=t),r){let{data:t,error:n}=await this._callRefreshToken(e.refresh_token);if(n)return this._returnResult({data:{user:null,session:null},error:n});if(!t)return{data:{user:null,session:null},error:null};i=t}else{let{data:r,error:a}=await this._getUser(e.access_token);if(a)return this._returnResult({data:{user:null,session:null},error:a});i={access_token:e.access_token,refresh_token:e.refresh_token,user:r.user,token_type:`bearer`,expires_in:n-t,expires_at:n},await this._saveSession(i),await this._notifyAllSubscribers(`SIGNED_IN`,i)}return this._returnResult({data:{user:i.user,session:i},error:null})}catch(e){if(F(e))return this._returnResult({data:{session:null,user:null},error:e});throw e}}async refreshSession(e){return await this.initializePromise,this.lock==null?await this._refreshSession(e):await this._acquireLock(this.lockAcquireTimeout,async()=>await this._refreshSession(e))}async _refreshSession(e){try{return await this._useSession(async t=>{if(!e){let{data:n,error:r}=t;if(r)throw r;e=n.session??void 0}if(!e?.refresh_token)throw new R;let{data:n,error:r}=await this._callRefreshToken(e.refresh_token);return r?this._returnResult({data:{user:null,session:null},error:r}):n?this._returnResult({data:{user:n.user,session:n},error:null}):this._returnResult({data:{user:null,session:null},error:null})})}catch(e){if(F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}}async _getSessionFromURL(e,t){try{if(!V())throw new pr(`No browser detected.`);if(e.error||e.error_description||e.error_code)throw new pr(e.error_description||`Error in URL with unspecified error_description`,{error:e.error||`unspecified_error`,code:e.error_code||`unspecified_code`});switch(t){case`implicit`:if(this.flowType===`pkce`)throw new hr(`Not a valid PKCE flow url.`);break;case`pkce`:if(this.flowType===`implicit`)throw new pr(`Not a valid implicit grant flow url.`);break;default:}if(t===`pkce`){if(this._debug(`#_initialize()`,`begin`,`is PKCE flow`,!0),!e.code)throw new hr(`No code detected.`);let{data:t,error:n}=await this._exchangeCodeForSession(e.code,{flowId:e[P]});if(n)throw n;let r=new URL(window.location.href);return r.searchParams.delete(`code`),r.searchParams.delete(P),window.history.replaceState(window.history.state,``,r.toString()),{data:{session:t.session,redirectType:t.redirectType??null},error:null}}let{provider_token:n,provider_refresh_token:r,access_token:i,refresh_token:a,expires_in:o,expires_at:s,token_type:c}=e;if(!i||!o||!a||!c)throw new pr(`No session defined in URL`);let l=Math.round(Date.now()/1e3),u=parseInt(o),d=l+u;s&&(d=parseInt(s));let f=d-l;f*1e3<=N&&console.warn(`@supabase/gotrue-js: Session as retrieved from URL expires in ${f}s, should have been closer to ${u}s`);let p=d-u;l-p>=120?console.warn(`@supabase/gotrue-js: Session as retrieved from URL was issued over 120s ago, URL could be stale`,p,d,l):l-p<0&&console.warn(`@supabase/gotrue-js: Session as retrieved from URL was issued in the future? Check the device clock for skew`,p,d,l);let{data:m,error:h}=await this._getUser(i);if(h)throw h;let g={provider_token:n,provider_refresh_token:r,access_token:i,expires_in:u,expires_at:d,refresh_token:a,token_type:c,user:m.user};return window.location.hash=``,this._debug(`#_getSessionFromURL()`,`clearing window.location.hash`),this._returnResult({data:{session:g,redirectType:e.type},error:null})}catch(e){if(F(e))return this._returnResult({data:{session:null,redirectType:null},error:e});throw e}}_isImplicitGrantCallback(e){return typeof this.detectSessionInUrl==`function`?this.detectSessionInUrl(new URL(window.location.href),e):!!(e.access_token||e.error||e.error_description||e.error_code)}async _isPKCECallback(e){if(!e.code)return!1;let t=Zr(e[P]);return t&&await W(this.storage,$r(this.storageKey,t))?!0:!!await W(this.storage,`${this.storageKey}-code-verifier`)}async signOut(e={scope:`global`}){return await this.initializePromise,this.lock==null?await this._signOut(e):await this._acquireLock(this.lockAcquireTimeout,async()=>await this._signOut(e))}async _signOut({scope:e=`global`}={}){return await this._useSession(async t=>{let n=async()=>{await this._removeSession()},{data:r,error:i}=t;if(i&&!dr(i))return e===`local`&&yr(i)&&await n(),this._returnResult({error:i});let a=r.session?.access_token,o=null,s=e=>{if(o)throw o.thrown;return e};if(e===`local`)try{await n()}catch(e){o={thrown:e}}if(a){let{error:t}=await this.admin.signOut(a,e);if(t&&!(ur(t)&&(t.status===404||t.status===401||t.status===403)||dr(t)))return s(this._returnResult({error:t}))}return e===`global`&&await n(),s(this._returnResult({error:null}))})}onAuthStateChange(e){let t=Lr(),n={id:t,callback:e,unsubscribe:()=>{this._debug(`#unsubscribe()`,`state change callback with id removed`,t),this.stateChangeEmitters.delete(t)}};return this._debug(`#onAuthStateChange()`,`registered callback with id`,t),this.stateChangeEmitters.set(t,n),(async()=>{await this.initializePromise,this.lock==null?await this._emitInitialSession(t):await this._acquireLock(this.lockAcquireTimeout,async()=>{this._emitInitialSession(t)})})(),{data:{subscription:n}}}async _emitInitialSession(e){return await this._useSession(async t=>{try{let{data:{session:n},error:r}=t;if(r)throw r;await this.stateChangeEmitters.get(e)?.callback(`INITIAL_SESSION`,n),this._debug(`INITIAL_SESSION`,`callback id`,e,`session`,n)}catch(t){if(await this.stateChangeEmitters.get(e)?.callback(`INITIAL_SESSION`,null),this._debug(`INITIAL_SESSION`,`callback id`,e,`error`,t),xr(t))return;dr(t)||yr(t)||ur(t)&&(t.code===`refresh_token_not_found`||t.code===`refresh_token_already_used`||t.code===`session_expired`)?console.warn(t):console.error(t)}})}async resetPasswordForEmail(e,t={}){let n=null,r=null,i=null;this.flowType===`pkce`&&([n,r,i]=await this._getCodeChallengeAndMethod(!0));try{return await Y(this.fetch,`POST`,`${this.url}/recover`,{body:{email:e,code_challenge:n,code_challenge_method:r,gotrue_meta_security:{captcha_token:t.captchaToken}},headers:this.headers,redirectTo:this._maybeAppendFlowIdToRedirect(t.redirectTo,i)})}catch(e){if(await K(this.storage,this.storageKey,i),F(e))return this._returnResult({data:null,error:e});throw e}}async getUserIdentities(){try{let{data:e,error:t}=await this.getUser();if(t)throw t;return this._returnResult({data:{identities:e.user.identities??[]},error:null})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async linkIdentity(e){return`token`in e?this.linkIdentityIdToken(e):this.linkIdentityOAuth(e)}async linkIdentityOAuth(e){let t=null;try{let{data:n,error:r}=await this._useSession(async n=>{let{data:r,error:i}=n;if(i)throw i;let{url:a,flowId:o}=await this._getUrlForProvider(`${this.url}/user/identities/authorize`,e.provider,{redirectTo:e.options?.redirectTo,scopes:e.options?.scopes,queryParams:e.options?.queryParams,skipBrowserRedirect:!0});return t=o,await Y(this.fetch,`GET`,a,{headers:this.headers,jwt:r.session?.access_token??void 0})});if(r)throw r;return V()&&!e.options?.skipBrowserRedirect&&window.location.assign(n?.url),this._returnResult({data:{provider:e.provider,url:n?.url,flowId:t},error:null})}catch(n){if(F(n))return this._returnResult({data:{provider:e.provider,url:null,flowId:t},error:n});throw n}}async linkIdentityIdToken(e){return await this._useSession(async t=>{try{let{error:n,data:{session:r}}=t;if(n)throw n;let{options:i,provider:a,token:o,access_token:s,nonce:c}=e,{data:l,error:u}=await Y(this.fetch,`POST`,`${this.url}/token?grant_type=id_token`,{headers:this.headers,jwt:r?.access_token??void 0,body:{provider:a,id_token:o,access_token:s,nonce:c,link_identity:!0,gotrue_meta_security:{captcha_token:i?.captchaToken}},xform:X});return u?this._returnResult({data:{user:null,session:null},error:u}):!l||!l.session||!l.user?this._returnResult({data:{user:null,session:null},error:new z}):(l.session&&(await this._saveSession(l.session),await this._notifyAllSubscribers(`USER_UPDATED`,l.session)),this._returnResult({data:l,error:u}))}catch(e){if(await K(this.storage,this.storageKey,null),F(e))return this._returnResult({data:{user:null,session:null},error:e});throw e}})}async unlinkIdentity(e){try{return await this._useSession(async t=>{let{data:n,error:r}=t;if(r)throw r;return await Y(this.fetch,`DELETE`,`${this.url}/user/identities/${e.identity_id}`,{headers:this.headers,jwt:n.session?.access_token??void 0})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _refreshAccessToken(e){let t=`#_refreshAccessToken()`;this._debug(t,`begin`);try{let n=Date.now();return await Gr(async n=>(n>0&&await Wr(200*2**(n-1)),this._debug(t,`refreshing attempt`,n),await Y(this.fetch,`POST`,`${this.url}/token?grant_type=refresh_token`,{body:{refresh_token:e},headers:this.headers,xform:X})),(e,t)=>{let r=200*2**e;return t&&yr(t)&&Date.now()+r-n<N})}catch(e){if(this._debug(t,`error`,e),F(e))return this._returnResult({data:{session:null,user:null},error:e});throw e}finally{this._debug(t,`end`)}}_isValidSession(e){return typeof e==`object`&&!!e&&`access_token`in e&&`refresh_token`in e&&`expires_at`in e}async _handleProviderSignIn(e,t){let{url:n,flowId:r}=await this._getUrlForProvider(`${this.url}/authorize`,e,{redirectTo:t.redirectTo,scopes:t.scopes,queryParams:t.queryParams});return this._debug(`#_handleProviderSignIn()`,`provider`,e,`options`,t,`url`,n),V()&&!t.skipBrowserRedirect&&window.location.assign(n),{data:{provider:e,url:n,flowId:r},error:null}}async _recoverAndRefresh(){let e=`#_recoverAndRefresh()`;this._debug(e,`begin`);try{let t=await W(this.storage,this.storageKey);if(t&&this.userStorage){let e=await W(this.userStorage,this.storageKey+`-user`);!this.storage.isServer&&Object.is(this.storage,this.userStorage)&&!e&&(e={user:t.user},await U(this.userStorage,this.storageKey+`-user`,e)),t.user=e?.user??pi()}else if(t&&!t.user&&!t.user){let e=await W(this.storage,this.storageKey+`-user`);e&&e?.user?(t.user=e.user,await G(this.storage,this.storageKey+`-user`),await U(this.storage,this.storageKey,t)):t.user=pi()}if(this._debug(e,`session from storage`,t),!this._isValidSession(t)){this._debug(e,`session is not valid`),t!==null&&await this._removeSession();return}let n=(t.expires_at??1/0)*1e3-Date.now()<rr;if(this._debug(e,`session has${n?``:` not`} expired with margin of ${rr}s`),n){if(this.autoRefreshToken&&t.refresh_token){let{error:n}=await this._callRefreshToken(t.refresh_token);n&&(xr(n)?this._debug(e,`refresh discarded by commit guard`,n):this._debug(e,`refresh failed`,n))}}else if(t.user&&t.user.__isUserNotAvailableProxy===!0)try{let{data:n,error:r}=await this._getUser(t.access_token);!r&&n?.user?(t.user=n.user,await this._saveSession(t),await this._notifyAllSubscribers(`SIGNED_IN`,t)):this._debug(e,`could not get user data, skipping SIGNED_IN notification`)}catch(t){console.error(`Error getting user data:`,t),this._debug(e,`error getting user data, skipping SIGNED_IN notification`,t)}else await this._notifyAllSubscribers(`SIGNED_IN`,t)}catch(t){this._debug(e,`error`,t),yr(t)?console.warn(t):console.error(t);return}finally{this._debug(e,`end`)}}async _callRefreshToken(e){var t,n;if(!e)throw new R;if(this.refreshingDeferred)return this.refreshingDeferred.promise;if(this.lastRefreshFailure&&this.lastRefreshFailure.refreshToken===e&&Date.now()<this.lastRefreshFailure.expiresAt)return this._debug(`#_callRefreshToken()`,`returning cached failure (cooldown active)`),this.lastRefreshFailure.result;let r=`#_callRefreshToken()`;this._debug(r,`begin`);try{this.refreshingDeferred=new Hr,this.refreshingDeferred.promise.then(void 0,()=>{});let t=await W(this.storage,this.storageKey),{data:n,error:i}=await this._refreshAccessToken(e);if(i)throw i;if(!n.session)throw new R;let a=await W(this.storage,this.storageKey);if(t!==null&&(a===null||a.refresh_token!==t.refresh_token)){this._debug(r,`commit guard: storage changed since refresh started, discarding rotated tokens`,{startedWith:`present`,nowHolds:a?`replaced`:`cleared`});let e={data:null,error:new br};return this.refreshingDeferred.resolve(e),e}let o=this._sessionRemovalEpoch;if(await this._saveSession(n.session),this._sessionRemovalEpoch!==o){this._debug(r,`commit guard (post-save): _removeSession ran during _saveSession, undoing write`),await G(this.storage,this.storageKey),this.userStorage&&await G(this.userStorage,this.storageKey+`-user`);let e={data:null,error:new br};return this.refreshingDeferred.resolve(e),e}await this._notifyAllSubscribers(`TOKEN_REFRESHED`,n.session);let s={data:n.session,error:null};return this.lastRefreshFailure=null,this.refreshingDeferred.resolve(s),s}catch(i){if(this._debug(r,`error`,i),F(i)){let n={data:null,error:i};if(!yr(i)){let e=await W(this.storage,this.storageKey);e?.expires_at&&e.expires_at*1e3>Date.now()?this._debug(r,`proactive refresh failed, access token still valid — preserving session`):await this._removeSession()}return this.lastRefreshFailure={refreshToken:e,result:n,expiresAt:Date.now()+6e4},(t=this.refreshingDeferred)==null||t.resolve(n),n}throw(n=this.refreshingDeferred)==null||n.reject(i),i}finally{this.refreshingDeferred=null,this._debug(r,`end`)}}async _notifyAllSubscribers(e,t,n=!0){if(this._pendingInitNotifications!==null&&n){this._pendingInitNotifications.push({event:e,session:t,broadcast:n});return}let r=`#_notifyAllSubscribers(${e})`;this._debug(r,`begin`,t,`broadcast = ${n}`);try{this.broadcastChannel&&n&&this.broadcastChannel.postMessage({event:e,session:t});let r=[],i=Array.from(this.stateChangeEmitters.values()).map(async n=>{try{await n.callback(e,t)}catch(e){r.push(e)}});if(await Promise.all(i),r.length>0){for(let e=0;e<r.length;e+=1)console.error(r[e]);throw r[0]}}finally{this._debug(r,`end`)}}async _saveSession(e){this._debug(`#_saveSession()`,e),this.suppressGetSessionWarning=!0;let t=Object.assign({},e),n=t.user&&t.user.__isUserNotAvailableProxy===!0;if(this.userStorage){!n&&t.user&&await U(this.userStorage,this.storageKey+`-user`,{user:t.user});let e=Object.assign({},t);delete e.user;let r=hi(e);await U(this.storage,this.storageKey,r)}else{let e=hi(t);await U(this.storage,this.storageKey,e)}}async _removeSession(){this._sessionRemovalEpoch+=1,this._debug(`#_removeSession()`),this.lastRefreshFailure=null,this.suppressGetSessionWarning=!1,await G(this.storage,this.storageKey),await ii(this.storage,this.storageKey),await G(this.storage,this.storageKey+`-user`),this.userStorage&&await G(this.userStorage,this.storageKey+`-user`),await this._notifyAllSubscribers(`SIGNED_OUT`,null)}_removeVisibilityChangedCallback(){this._debug(`#_removeVisibilityChangedCallback()`);let e=this.visibilityChangedCallback;this.visibilityChangedCallback=null;try{e&&V()&&window!=null&&window.removeEventListener&&window.removeEventListener(`visibilitychange`,e)}catch(e){console.error(`removing visibilitychange callback failed`,e)}}async _startAutoRefresh(){await this._stopAutoRefresh(),this._debug(`#_startAutoRefresh()`);let e=setInterval(()=>this._autoRefreshTokenTick(),N);this.autoRefreshTicker=e,e&&typeof e==`object`&&typeof e.unref==`function`?e.unref():typeof Deno<`u`&&typeof Deno.unrefTimer==`function`&&Deno.unrefTimer(e);let t=setTimeout(async()=>{await this.initializePromise,await this._autoRefreshTokenTick()},0);this.autoRefreshTickTimeout=t,t&&typeof t==`object`&&typeof t.unref==`function`?t.unref():typeof Deno<`u`&&typeof Deno.unrefTimer==`function`&&Deno.unrefTimer(t)}async _stopAutoRefresh(){this._debug(`#_stopAutoRefresh()`);let e=this.autoRefreshTicker;this.autoRefreshTicker=null,e&&clearInterval(e);let t=this.autoRefreshTickTimeout;this.autoRefreshTickTimeout=null,t&&clearTimeout(t)}async startAutoRefresh(){this._removeVisibilityChangedCallback(),await this._startAutoRefresh()}async stopAutoRefresh(){this._removeVisibilityChangedCallback(),await this._stopAutoRefresh()}async dispose(){var e;this._removeVisibilityChangedCallback(),await this._stopAutoRefresh(),(e=this.broadcastChannel)==null||e.close(),this.broadcastChannel=null,this.stateChangeEmitters.clear()}async _autoRefreshTokenTick(){if(this._debug(`#_autoRefreshTokenTick()`,`begin`),this.lock!=null){try{await this._acquireLock(0,async()=>{try{let e=Date.now();try{return await this._useSession(async t=>{let{data:{session:n}}=t;if(!n||!n.refresh_token||!n.expires_at){this._debug(`#_autoRefreshTokenTick()`,`no session`);return}let r=Math.floor((n.expires_at*1e3-e)/N);this._debug(`#_autoRefreshTokenTick()`,`access token expires in ${r} ticks, a tick lasts ${N}ms, refresh threshold is 3 ticks`),r<=3&&await this._callRefreshToken(n.refresh_token)})}catch(e){console.error(`Auto refresh tick failed with error. This is likely a transient error.`,e)}}finally{this._debug(`#_autoRefreshTokenTick()`,`end`)}})}catch(e){if(e instanceof Oi)this._debug(`auto refresh token tick lock not available`);else throw e}return}if(this.refreshingDeferred!==null){this._debug(`#_autoRefreshTokenTick()`,`refresh already in flight, skipping`);return}try{let e=Date.now();try{await this._useSession(async t=>{let{data:{session:n}}=t;if(!n||!n.refresh_token||!n.expires_at){this._debug(`#_autoRefreshTokenTick()`,`no session`);return}let r=Math.floor((n.expires_at*1e3-e)/N);this._debug(`#_autoRefreshTokenTick()`,`access token expires in ${r} ticks, a tick lasts ${N}ms, refresh threshold is 3 ticks`),r<=3&&await this._callRefreshToken(n.refresh_token)})}catch(e){console.error(`Auto refresh tick failed with error. This is likely a transient error.`,e)}}finally{this._debug(`#_autoRefreshTokenTick()`,`end`)}}async _handleVisibilityChange(){if(this._debug(`#_handleVisibilityChange()`),!V()||!(window!=null&&window.addEventListener))return this.autoRefreshToken&&this.startAutoRefresh(),!1;try{this.visibilityChangedCallback=async()=>{try{await this._onVisibilityChanged(!1)}catch(e){this._debug(`#visibilityChangedCallback`,`error`,e)}},window==null||window.addEventListener(`visibilitychange`,this.visibilityChangedCallback),await this._onVisibilityChanged(!0)}catch(e){console.error(`_handleVisibilityChange`,e)}}async _onVisibilityChanged(e){let t=`#_onVisibilityChanged(${e})`;if(this._debug(t,`visibilityState`,document.visibilityState),document.visibilityState===`visible`){if(this.autoRefreshToken&&this._startAutoRefresh(),!e)if(await this.initializePromise,this.lock!=null)await this._acquireLock(this.lockAcquireTimeout,async()=>{if(document.visibilityState!==`visible`){this._debug(t,`acquired the lock to recover the session, but the browser visibilityState is no longer visible, aborting`);return}await this._recoverAndRefresh()});else{if(document.visibilityState!==`visible`){this._debug(t,`visibilityState is no longer visible, skipping recovery`);return}await this._recoverAndRefresh()}}else document.visibilityState===`hidden`&&this.autoRefreshToken&&this._stopAutoRefresh()}async _getUrlForProvider(e,t,n){let r=n?.redirectTo,i=null,a=null,o=null;this.flowType===`pkce`&&([i,a,o]=await this._getCodeChallengeAndMethod(),r=this._maybeAppendFlowIdToRedirect(r,o));let s=[`provider=${encodeURIComponent(t)}`];if(r&&s.push(`redirect_to=${encodeURIComponent(r)}`),n?.scopes&&s.push(`scopes=${encodeURIComponent(n.scopes)}`),i!=null&&a!=null){let e=new URLSearchParams({code_challenge:`${encodeURIComponent(i)}`,code_challenge_method:`${encodeURIComponent(a)}`});s.push(e.toString())}if(n?.queryParams){let e=new URLSearchParams(n.queryParams);s.push(e.toString())}return n?.skipBrowserRedirect&&s.push(`skip_http_redirect=${n.skipBrowserRedirect}`),{url:`${e}?${s.join(`&`)}`,flowId:o}}_maybeAppendFlowIdToRedirect(e,t){return!e||!t||!this.experimental.appendPkceFlowIdToRedirects?e??void 0:ai(e,t)}async _getCodeChallengeAndMethod(e=!1){return oi(this.storage,this.storageKey,e,e=>this._debug(`#_getCodeChallengeAndMethod()`,`evicted oldest pending PKCE verifier slot`,e))}async _unenroll(e){try{return await this._useSession(async t=>{let{data:n,error:r}=t;return r?this._returnResult({data:null,error:r}):await Y(this.fetch,`DELETE`,`${this.url}/factors/${e.factorId}`,{headers:this.headers,jwt:n?.session?.access_token})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _enroll(e){try{return await this._useSession(async t=>{let{data:n,error:r}=t;if(r)return this._returnResult({data:null,error:r});let i=Object.assign({friendly_name:e.friendlyName,factor_type:e.factorType},e.factorType===`phone`?{phone:e.phone}:e.factorType===`totp`?{issuer:e.issuer}:{}),{data:a,error:o}=await Y(this.fetch,`POST`,`${this.url}/factors`,{body:i,headers:this.headers,jwt:n?.session?.access_token});return o?this._returnResult({data:null,error:o}):(e.factorType===`totp`&&a.type===`totp`&&a?.totp?.qr_code&&(a.totp.qr_code=`data:image/svg+xml;utf-8,${a.totp.qr_code}`),this._returnResult({data:a,error:null}))})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _verify(e){let t=async()=>{try{return await this._useSession(async t=>{let{data:n,error:r}=t;if(r)return this._returnResult({data:null,error:r});let i=Object.assign({challenge_id:e.challengeId},`webauthn`in e?{webauthn:Object.assign(Object.assign({},e.webauthn),{credential_response:e.webauthn.type===`create`?Gi(e.webauthn.credential_response):Ki(e.webauthn.credential_response)})}:{code:e.code}),{data:a,error:o}=await Y(this.fetch,`POST`,`${this.url}/factors/${e.factorId}/verify`,{body:i,headers:this.headers,jwt:n?.session?.access_token});return o?this._returnResult({data:null,error:o}):(await this._saveSession(Object.assign({expires_at:Math.round(Date.now()/1e3)+a.expires_in},a)),await this._notifyAllSubscribers(`MFA_CHALLENGE_VERIFIED`,a),this._returnResult({data:a,error:o}))})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}};return this.lock==null?t():this._acquireLock(this.lockAcquireTimeout,t)}async _challenge(e){let t=async()=>{try{return await this._useSession(async t=>{let{data:n,error:r}=t;if(r)return this._returnResult({data:null,error:r});let i=await Y(this.fetch,`POST`,`${this.url}/factors/${e.factorId}/challenge`,{body:e,headers:this.headers,jwt:n?.session?.access_token});if(i.error)return i;let{data:a}=i;if(a.type!==`webauthn`)return{data:a,error:null};switch(a.webauthn.type){case`create`:return{data:Object.assign(Object.assign({},a),{webauthn:Object.assign(Object.assign({},a.webauthn),{credential_options:Object.assign(Object.assign({},a.webauthn.credential_options),{publicKey:Ui(a.webauthn.credential_options.publicKey)})})}),error:null};case`request`:return{data:Object.assign(Object.assign({},a),{webauthn:Object.assign(Object.assign({},a.webauthn),{credential_options:Object.assign(Object.assign({},a.webauthn.credential_options),{publicKey:Wi(a.webauthn.credential_options.publicKey)})})}),error:null}}})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}};return this.lock==null?t():this._acquireLock(this.lockAcquireTimeout,t)}async _challengeAndVerify(e){let{data:t,error:n}=await this._challenge({factorId:e.factorId});return n?this._returnResult({data:null,error:n}):await this._verify({factorId:e.factorId,challengeId:t.id,code:e.code})}async _listFactors(){let{data:{user:e},error:t}=await this.getUser();if(t)return{data:null,error:t};let n={all:[],phone:[],totp:[],webauthn:[],recovery_code:[]};for(let t of e?.factors??[])n.all.push(t),t.status===`verified`&&t.factor_type in n&&Array.isArray(n[t.factor_type])&&n[t.factor_type].push(t);return{data:n,error:null}}async _getAuthenticatorAssuranceLevel(e){if(e)try{let{payload:t}=Ur(e),n=null;t.aal&&(n=t.aal);let r=n,{data:{user:i},error:a}=await this.getUser(e);if(a)return this._returnResult({data:null,error:a});((i?.factors)?.filter(e=>e.status===`verified`)??[]).length>0&&(r=`aal2`);let o=t.amr||[];return{data:{currentLevel:n,nextLevel:r,currentAuthenticationMethods:o},error:null}}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}let{data:{session:t},error:n}=await this.getSession();if(n)return this._returnResult({data:null,error:n});if(!t)return{data:{currentLevel:null,nextLevel:null,currentAuthenticationMethods:[]},error:null};let{payload:r}=Ur(t.access_token),i=null;r.aal&&(i=r.aal);let a=i;(t.user.factors?.filter(e=>e.status===`verified`)??[]).length>0&&(a=`aal2`);let o=r.amr||[];return{data:{currentLevel:i,nextLevel:a,currentAuthenticationMethods:o},error:null}}async _getRecoveryCodesStatus(){fi(this.experimental);try{return await this._useSession(async e=>{let{data:t,error:n}=e;if(n)return this._returnResult({data:null,error:n});let{data:r,error:i}=await Y(this.fetch,`GET`,`${this.url}/factors/recovery-codes`,{headers:this.headers,jwt:t?.session?.access_token});return i?this._returnResult({data:null,error:i}):this._returnResult({data:r,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _generateRecoveryCodes(e){fi(this.experimental);try{return await this._useSession(async t=>{let{data:n,error:r}=t;if(r)return this._returnResult({data:null,error:r});let{data:i,error:a}=await Y(this.fetch,`POST`,`${this.url}/factors/recovery-codes`,{body:e?.friendlyName?{friendly_name:e.friendlyName}:void 0,headers:this.headers,jwt:n?.session?.access_token});return a?this._returnResult({data:null,error:a}):this._returnResult({data:i,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _verifyRecoveryCode(e){fi(this.experimental);let t=async()=>{try{return await this._useSession(async t=>{let{data:n,error:r}=t;if(r)return this._returnResult({data:null,error:r});let{data:i,error:a}=await Y(this.fetch,`POST`,`${this.url}/factors/recovery-codes/verify`,{body:{code:e.code},headers:this.headers,jwt:n?.session?.access_token});if(a)return this._returnResult({data:null,error:a});let o=Object.assign({expires_at:Ir(i.expires_in)},i);return await this._saveSession(o),await this._notifyAllSubscribers(`MFA_CHALLENGE_VERIFIED`,o),this._returnResult({data:i,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}};return this.lock==null?t():this._acquireLock(this.lockAcquireTimeout,t)}async _regenerateRecoveryCodes(){fi(this.experimental);try{return await this._useSession(async e=>{let{data:t,error:n}=e;if(n)return this._returnResult({data:null,error:n});let{data:r,error:i}=await Y(this.fetch,`POST`,`${this.url}/factors/recovery-codes/regenerate`,{headers:this.headers,jwt:t?.session?.access_token});return i?this._returnResult({data:null,error:i}):this._returnResult({data:r,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _unenrollRecoveryCodes(){fi(this.experimental);try{return await this._useSession(async e=>{let{data:t,error:n}=e;if(n)return this._returnResult({data:null,error:n});let{data:r,error:i}=await Y(this.fetch,`DELETE`,`${this.url}/factors/recovery-codes`,{headers:this.headers,jwt:t?.session?.access_token});return i?this._returnResult({data:null,error:i}):this._returnResult({data:r,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _getAuthorizationDetails(e){try{return await this._useSession(async t=>{let{data:{session:n},error:r}=t;return r?this._returnResult({data:null,error:r}):n?await Y(this.fetch,`GET`,`${this.url}/oauth/authorizations/${e}`,{headers:this.headers,jwt:n.access_token,xform:e=>({data:e,error:null})}):this._returnResult({data:null,error:new R})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _approveAuthorization(e,t){try{return await this._useSession(async n=>{let{data:{session:r},error:i}=n;if(i)return this._returnResult({data:null,error:i});if(!r)return this._returnResult({data:null,error:new R});let a=await Y(this.fetch,`POST`,`${this.url}/oauth/authorizations/${e}/consent`,{headers:this.headers,jwt:r.access_token,body:{action:`approve`},xform:e=>({data:e,error:null})});return a.data&&a.data.redirect_url&&V()&&!t?.skipBrowserRedirect&&window.location.assign(a.data.redirect_url),a})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _denyAuthorization(e,t){try{return await this._useSession(async n=>{let{data:{session:r},error:i}=n;if(i)return this._returnResult({data:null,error:i});if(!r)return this._returnResult({data:null,error:new R});let a=await Y(this.fetch,`POST`,`${this.url}/oauth/authorizations/${e}/consent`,{headers:this.headers,jwt:r.access_token,body:{action:`deny`},xform:e=>({data:e,error:null})});return a.data&&a.data.redirect_url&&V()&&!t?.skipBrowserRedirect&&window.location.assign(a.data.redirect_url),a})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _listOAuthGrants(){try{return await this._useSession(async e=>{let{data:{session:t},error:n}=e;return n?this._returnResult({data:null,error:n}):t?await Y(this.fetch,`GET`,`${this.url}/user/oauth/grants`,{headers:this.headers,jwt:t.access_token,xform:e=>({data:e,error:null})}):this._returnResult({data:null,error:new R})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _revokeOAuthGrant(e){try{return await this._useSession(async t=>{let{data:{session:n},error:r}=t;return r?this._returnResult({data:null,error:r}):n?(await Y(this.fetch,`DELETE`,`${this.url}/user/oauth/grants`,{headers:this.headers,jwt:n.access_token,query:{client_id:e.clientId},noResolveJson:!0}),{data:{},error:null}):this._returnResult({data:null,error:new R})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async fetchJwk(e,t={keys:[]}){let n=t.keys.find(t=>t.kid===e);if(n)return n;let r=Date.now();if(n=this.jwks.keys.find(t=>t.kid===e),n&&this.jwks_cached_at+6e5>r)return n;let{data:i,error:a}=await Y(this.fetch,`GET`,`${this.url}/.well-known/jwks.json`,{headers:this.headers});if(a)throw a;return!i.keys||i.keys.length===0||(this.jwks=i,this.jwks_cached_at=r,n=i.keys.find(t=>t.kid===e),!n)?null:n}async getClaims(e,t={}){try{let n=e;if(!n){let{data:e,error:t}=await this.getSession();if(t||!e.session)return this._returnResult({data:null,error:t});n=e.session.access_token}let{header:r,payload:i,signature:a,raw:{header:o,payload:s}}=Ur(n);if(!t?.allowExpired)try{li(i.exp)}catch(e){throw new wr(e instanceof Error?e.message:`JWT validation failed`)}let c=!r.alg||r.alg.startsWith(`HS`)||!r.kid||!(`crypto`in globalThis&&`subtle`in globalThis.crypto)?null:await this.fetchJwk(r.kid,t?.keys?{keys:t.keys}:t?.jwks);if(!c){let{error:e}=await this.getUser(n);if(e)throw e;return{data:{claims:i,header:r,signature:a},error:null}}let l=ui(r.alg),u=await crypto.subtle.importKey(`jwk`,c,l,!0,[`verify`]);if(!await crypto.subtle.verify(l,u,a,Fr(`${o}.${s}`)))throw new wr(`Invalid JWT signature`);return{data:{claims:i,header:r,signature:a},error:null}}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async signInWithPasskey(e){try{if(!Ji())return this._returnResult({data:null,error:new I(`Browser does not support WebAuthn`,null)});let{data:t,error:n}=await this._startPasskeyAuthentication({options:{captchaToken:e?.options?.captchaToken}});if(n||!t)return this._returnResult({data:null,error:n});let{data:r,error:i}=await Xi({publicKey:Wi(t.options),signal:e?.options?.signal??Hi.createNewAbortSignal(),mediation:e?.options?.mediation});if(i||!r)return this._returnResult({data:null,error:i??new I(`WebAuthn ceremony failed`,null)});let a=Ki(r);return this._verifyPasskeyAuthentication({challengeId:t.challenge_id,credential:a})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async registerPasskey(e){try{if(!Ji())return this._returnResult({data:null,error:new I(`Browser does not support WebAuthn`,null)});let{data:t,error:n}=await this._startPasskeyRegistration();if(n||!t)return this._returnResult({data:null,error:n});let{data:r,error:i}=await Yi({publicKey:Ui(t.options),signal:e?.options?.signal??Hi.createNewAbortSignal()});if(i||!r)return this._returnResult({data:null,error:i??new I(`WebAuthn ceremony failed`,null)});let a=Gi(r);return this._verifyPasskeyRegistration({challengeId:t.challenge_id,credential:a})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _startPasskeyRegistration(){try{return await this._useSession(async e=>{let{data:{session:t},error:n}=e;if(n)return this._returnResult({data:null,error:n});if(!t)return this._returnResult({data:null,error:new R});let{data:r,error:i}=await Y(this.fetch,`POST`,`${this.url}/passkeys/registration/options`,{headers:this.headers,jwt:t.access_token,body:{}});return i?this._returnResult({data:null,error:i}):this._returnResult({data:r,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _verifyPasskeyRegistration(e){try{return await this._useSession(async t=>{let{data:{session:n},error:r}=t;if(r)return this._returnResult({data:null,error:r});if(!n)return this._returnResult({data:null,error:new R});let{data:i,error:a}=await Y(this.fetch,`POST`,`${this.url}/passkeys/registration/verify`,{headers:this.headers,jwt:n.access_token,body:{challenge_id:e.challengeId,credential:e.credential}});return a?this._returnResult({data:null,error:a}):this._returnResult({data:i,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _startPasskeyAuthentication(e){try{let{data:t,error:n}=await Y(this.fetch,`POST`,`${this.url}/passkeys/authentication/options`,{headers:this.headers,body:{gotrue_meta_security:{captcha_token:e?.options?.captchaToken}}});return n?this._returnResult({data:null,error:n}):this._returnResult({data:t,error:null})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _verifyPasskeyAuthentication(e){try{let{data:t,error:n}=await Y(this.fetch,`POST`,`${this.url}/passkeys/authentication/verify`,{headers:this.headers,body:{challenge_id:e.challengeId,credential:e.credential},xform:X});return n?this._returnResult({data:null,error:n}):(t.session&&(await this._saveSession(t.session),await this._notifyAllSubscribers(`SIGNED_IN`,t.session)),this._returnResult({data:t,error:null}))}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _listPasskeys(){try{return await this._useSession(async e=>{let{data:{session:t},error:n}=e;if(n)return this._returnResult({data:null,error:n});if(!t)return this._returnResult({data:null,error:new R});let{data:r,error:i}=await Y(this.fetch,`GET`,`${this.url}/passkeys`,{headers:this.headers,jwt:t.access_token,xform:e=>({data:e,error:null})});return i?this._returnResult({data:null,error:i}):this._returnResult({data:r,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _updatePasskey(e){try{return await this._useSession(async t=>{let{data:{session:n},error:r}=t;if(r)return this._returnResult({data:null,error:r});if(!n)return this._returnResult({data:null,error:new R});let{data:i,error:a}=await Y(this.fetch,`PATCH`,`${this.url}/passkeys/${e.passkeyId}`,{headers:this.headers,jwt:n.access_token,body:{friendly_name:e.friendlyName}});return a?this._returnResult({data:null,error:a}):this._returnResult({data:i,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}async _deletePasskey(e){try{return await this._useSession(async t=>{let{data:{session:n},error:r}=t;if(r)return this._returnResult({data:null,error:r});if(!n)return this._returnResult({data:null,error:new R});let{error:i}=await Y(this.fetch,`DELETE`,`${this.url}/passkeys/${e.passkeyId}`,{headers:this.headers,jwt:n.access_token,noResolveJson:!0});return i?this._returnResult({data:null,error:i}):this._returnResult({data:null,error:null})})}catch(e){if(F(e))return this._returnResult({data:null,error:e});throw e}}};oa.nextInstanceID={};var sa=oa,ca=Ei,la=sa,ua=class extends la{constructor(e){super(e)}},da=class{constructor(e,t,n){this.supabaseUrl=e,this.supabaseKey=t;let r=tr(e);if(!t)throw Error(`supabaseKey is required.`);Bn(t),Jn(n),this.realtimeUrl=new URL(`realtime/v1`,r),this.realtimeUrl.protocol=this.realtimeUrl.protocol.replace(`http`,`ws`),this.authUrl=new URL(`auth/v1`,r),this.storageUrl=new URL(`storage/v1`,r),this.functionsUrl=new URL(`functions/v1`,r);let i=`sb-${r.hostname.split(`.`)[0]}-auth-token`,a={db:En,realtime:On,auth:{...Dn,storageKey:i},global:Tn,tracePropagation:kn},o=er(n??{},a);this.settings=o,this.storageKey=o.auth.storageKey??``,this.headers=o.global.headers??{},o.accessToken?(this.accessToken=o.accessToken,this.auth=new Proxy({},{get:(e,t)=>{throw Error(`@supabase/supabase-js: Supabase Client is configured with the accessToken option, accessing supabase.auth.${String(t)} is not possible`)}})):this.auth=this._initSupabaseAuthClient(o.auth??{},this.headers,o.global.fetch),this.fetch=Vn(t,e,this._getSessionToken.bind(this),o.global.fetch,o.tracePropagation),this.functionsFetch=Vn(t,e,this._getSessionToken.bind(this),o.global.fetch,o.tracePropagation,{omitApiKeyAsBearer:!0}),this.realtime=this._initRealtimeClient({headers:this.headers,accessToken:this._getAccessToken.bind(this),fetch:this.fetch,...o.realtime}),this.accessToken&&Promise.resolve(this.accessToken()).then(e=>this.realtime.setAuth(e)).catch(e=>console.warn(`Failed to set initial Realtime auth token:`,e)),this.rest=new fe(new URL(`rest/v1`,r).href,{headers:this.headers,schema:o.db.schema,fetch:In(o.global.fetch),wrapFetch:n=>Vn(t,e,this._getSessionToken.bind(this),n,o.tracePropagation),timeout:o.db.timeout,urlLengthLimit:o.db.urlLengthLimit,retry:o.db.retry}),this.storage=new vn(this.storageUrl.href,this.headers,this.fetch,n?.storage),o.accessToken||this._listenForAuthEvents()}get functions(){return new l(this.functionsUrl.href,{headers:this.headers,customFetch:this.functionsFetch})}from(e,t){return this.rest.from(e,t)}schema(e){return this.rest.schema(e)}getOpenApiSpec(){return this.rest.getOpenApiSpec()}rpc(e,t={},n={head:!1,get:!1,count:void 0}){return this.rest.rpc(e,t,n)}channel(e,t={config:{}}){return this.realtime.channel(e,t)}getChannels(){return this.realtime.getChannels()}removeChannel(e){return this.realtime.removeChannel(e)}removeAllChannels(){return this.realtime.removeAllChannels()}async _getSessionToken(){if(this.accessToken)return await this.accessToken();let{data:e}=await this.auth.getSession();return e.session?.access_token??null}async _getAccessToken(){return await this._getSessionToken()??this.supabaseKey}_initSupabaseAuthClient({autoRefreshToken:e,persistSession:t,detectSessionInUrl:n,storage:r,userStorage:i,storageKey:a,flowType:o,lock:s,debug:c,throwOnError:l,experimental:u,lockAcquireTimeout:d,skipAutoInitialize:f},p,m){let h={Authorization:`Bearer ${this.supabaseKey}`,apikey:`${this.supabaseKey}`};return new ua({url:this.authUrl.href,headers:{...h,...p},storageKey:a,autoRefreshToken:e,persistSession:t,detectSessionInUrl:n,storage:r,userStorage:i,flowType:o,lock:s,debug:c,throwOnError:l,experimental:u,fetch:m,lockAcquireTimeout:d,skipAutoInitialize:f,hasCustomAuthorizationHeader:Object.keys(this.headers).some(e=>e.toLowerCase()===`authorization`)})}_initRealtimeClient(e){return new yt(this.realtimeUrl.href,{...e,params:{apikey:this.supabaseKey,...e?.params}})}_listenForAuthEvents(){return this.auth.onAuthStateChange((e,t)=>{this._handleTokenChanged(e,`CLIENT`,t?.access_token)})}_handleTokenChanged(e,t,n){(e===`TOKEN_REFRESHED`||e===`SIGNED_IN`||e===`INITIAL_SESSION`)&&this.changedAccessToken!==n?(this.changedAccessToken=n,this.realtime.setAuth(n)):e===`SIGNED_OUT`&&(this.realtime.setAuth(),t==`STORAGE`&&this.auth.signOut(),this.changedAccessToken=void 0)}};let fa=(e,t,n)=>new da(e,t,n);function pa(){if(typeof window<`u`||globalThis.Deno!==void 0)return!1;let e=globalThis.process;if(!e)return!1;let t=e.version;if(t==null)return!1;let n=t.match(/^v(\d+)\./);return n?parseInt(n[1],10)<=20:!1}return pa()&&console.warn(`⚠️  Node.js 20 and below are deprecated and will no longer be supported in future versions of @supabase/supabase-js. Please upgrade to Node.js 22 or later. For more information, visit: https://github.com/orgs/supabase/discussions/45715`),e.AuthAdminApi=ca,e.AuthApiError=lr,e.AuthClient=la,e.AuthError=cr,e.AuthImplicitGrantRedirectError=pr,e.AuthInvalidCredentialsError=fr,e.AuthInvalidJwtError=wr,e.AuthInvalidTokenResponseError=z,e.AuthPKCECodeVerifierMissingError=gr,e.AuthPKCEGrantCodeExchangeError=hr,e.AuthRefreshDiscardedError=br,e.AuthRetryableFetchError=vr,e.AuthSessionMissingError=R,e.AuthUnknownError=I,e.AuthWeakPasswordError=Sr,e.CustomAuthError=L,Object.defineProperty(e,`FunctionRegion`,{enumerable:!0,get:function(){return c}}),e.FunctionsError=i,e.FunctionsFetchError=a,e.FunctionsHttpError=s,e.FunctionsRelayError=o,e.GoTrueAdminApi=Ei,e.GoTrueClient=sa,e.NavigatorLockAcquireTimeoutError=ki,e.PostgrestError=u,e.REALTIME_CHANNEL_STATES=ft,Object.defineProperty(e,`REALTIME_LISTEN_TYPES`,{enumerable:!0,get:function(){return E}}),Object.defineProperty(e,`REALTIME_POSTGRES_CHANGES_LISTEN_EVENT`,{enumerable:!0,get:function(){return dt}}),Object.defineProperty(e,`REALTIME_PRESENCE_LISTEN_EVENTS`,{enumerable:!0,get:function(){return Qe}}),Object.defineProperty(e,`REALTIME_SUBSCRIBE_STATES`,{enumerable:!0,get:function(){return D}}),e.RealtimeChannel=pt,e.RealtimeClient=yt,e.RealtimePostgresFilterBuilder=lt,e.RealtimePresence=$e,e.SIGN_OUT_SCOPES=Ti,e.StorageApiError=It,e.SupabaseClient=da,e.WebSocketFactory=pe,e.createClient=fa,e.isAuthApiError=ur,e.isAuthError=F,e.isAuthImplicitGrantRedirectError=mr,e.isAuthPKCECodeVerifierMissingError=_r,e.isAuthRefreshDiscardedError=xr,e.isAuthRetryableFetchError=yr,e.isAuthSessionMissingError=dr,e.isAuthWeakPasswordError=Cr,e.lockInternals=Q,e.navigatorLock=ji,e.postgresChangesFilter=ut,e.processLock=Ni,e})({});
 </script>
 <script>
-/* РДК v1 — ядро: подключение, вход, роутинг, помощники */
+/* РДК v2 — ядро: подключение, вход, роутинг, помощники */
 "use strict";
 
 const SB_URL = "https://ebxpzuvjuncnwvwpaotf.supabase.co";
 const SB_KEY = "sb_publishable_amRV8xh2giu3pLFN6DBumw_3DFLEKcJ";
+/* версия сборки — показывается в кабинете, чтобы сразу было видно, что обновление дошло */
+const APP_VERSION = "4.3";
+
+/* Яндекс Карты (JS API) — ключ для интерактивной карты в окне координат (v4.1) */
+const YMAPS_KEY = "3853a802-db16-447a-8529-dd2820c1a102";
+/* ключ HTTP Геокодера (v4.1) для поиска адресов с подсказками; пусто = поиск через OpenStreetMap */
+let YGEO_KEY = "7a218f9b-e0d8-4f99-926f-1b9a8118f737";
 
 let sb;
 try {
@@ -204,15 +222,15 @@ const CATS = {
   rfid: "RFID-считыватель", tube: "Трубка домофона", other: "Другое"
 };
 const ASTAT = { in_progress: ["В работе", "#4da3ff"], done: ["Завершено", "#3ecf8e"], attention: ["Требует внимания", "#ff6b6b"] };
-const ESTAT = { stock: ["На складе", "#ffd166"], installed: ["На объекте", "#4da3ff"], repair: ["В ремонте", "#ff9f43"], retired: ["Списано", "#8a93a3"] };
-const OWNER = { ours: "Наше", client: "Заказчика" };
+const UNITS = ["шт", "м"];
 const PLACES = ["Техэтаж", "Подвал", "Цоколь", "1 этаж", "2 этаж", "3 этаж", "4 этаж", "5 этаж",
   "Крыша", "Улица/фасад", "Въезд/выезд", "Другое"];
-const ROLES = { admin: "Администратор", editor: "Редактор", viewer: "Наблюдатель" };
+const ROLES = { admin: "Администратор", editor: "Редактор", viewer: "Наблюдатель", none: "Отключён" };
 
 let me = null;
-const cache = { profiles: [], brigades: [], types: [], models: [], equipment: [], placements: [], addresses: [] };
-const ui = { tab: "addresses", filterType: "", search: "", addr: null, equipId: null, placeFilter: "all" };
+const cache = { profiles: [], brigades: [], types: [], models: [], addrEquip: [], addresses: [],
+  checkTpl: [], checkTplItems: [], addrChecks: [], photos: [], invites: [] };
+const ui = { tab: "addresses", filterType: "", filterStatus: "", filterBrig: "", search: "", addr: null };
 
 /* ---------- помощники ---------- */
 function $(id) { return document.getElementById(id); }
@@ -222,6 +240,11 @@ function fmtDT(t) {
   const d = new Date(t);
   const p = n => String(n).padStart(2, "0");
   return p(d.getDate()) + "." + p(d.getMonth() + 1) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function fmtQty(q, unit) {
+  const n = Number(q) || 0;
+  if (unit === "м") return String(parseFloat(n.toFixed(2))) + " м";
+  return String(Math.round(n)) + " шт";
 }
 function openModal(html) {
   $("modal").innerHTML = html;
@@ -247,43 +270,51 @@ function showErrorBanner(text) {
 }
 function byId(arr, id) { return arr.find(x => x.id === id) || null; }
 function myRole() { return me ? (byId(cache.profiles, me.id) || {}).role || "editor" : "viewer"; }
+function isEditor() { return ["admin", "editor"].includes(myRole()); }
 
 /* ---------- загрузка данных ---------- */
 async function refreshAll() {
-  const [prof, brig, typ, mod, eq, pl, ad] = await Promise.all([
+  const [prof, brig, typ, mod, ae, ad, ct, cti, ac, ph, inv] = await Promise.all([
     sb.from("profiles").select("*"),
     sb.from("brigades").select("*").order("name"),
     sb.from("address_types").select("*").order("sort"),
-    sb.from("equipment_models").select("*").order("category"),
-    sb.from("equipment").select("*").order("created_at", { ascending: false }),
-    sb.from("placements").select("*").order("installed_at", { ascending: false }),
-    sb.from("addresses").select("*").order("created_at", { ascending: false })
+    sb.from("equipment_catalog").select("*").order("category"),
+    sb.from("address_equipment").select("*").order("created_at", { ascending: false }),
+    sb.from("addresses").select("*").order("created_at", { ascending: false }),
+    sb.from("checklist_templates").select("*").order("sort"),
+    sb.from("checklist_template_items").select("*").order("sort"),
+    sb.from("address_checklist_items").select("*").order("sort"),
+    sb.from("photos").select("id,address_id,created_by,created_at").order("created_at", { ascending: false }),
+    sb.from("invites").select("*").order("created_at", { ascending: false })
   ]);
   cache.profiles = prof.data || []; cache.brigades = brig.data || [];
   cache.types = typ.data || []; cache.models = mod.data || [];
-  cache.equipment = eq.data || []; cache.placements = pl.data || [];
-  cache.addresses = ad.data || [];
+  cache.addrEquip = ae.data || []; cache.addresses = ad.data || [];
+  cache.checkTpl = ct.data || []; cache.checkTplItems = cti.data || [];
+  cache.addrChecks = ac.data || []; cache.photos = ph.data || [];
+  cache.invites = inv.data || [];
 }
 
-async function logEvent(address_id, equipment_id, action, details) {
-  await sb.from("events").insert({ user_id: me.id, address_id: address_id || null, equipment_id: equipment_id || null, action, details: details || "" });
+async function logEvent(address_id, action, details) {
+  await sb.from("events").insert({ user_id: me.id, address_id: address_id || null, action, details: details || "" });
 }
 
 /* ---------- роутинг ---------- */
-const TABS = [["addresses", "🏠", "Адреса"], ["equip", "🔧", "Оборудование"], ["models", "📖", "Модели"], ["team", "👥", "Команда"]];
+const TABS = [["addresses", "🏠", "Адреса"], ["catalog", "🔧", "Оборудование"], ["team", "👥", "Команда"], ["cabinet", "👤", "Кабинет"], ["report", "📊", "Отчёт"]];
 function renderNav() {
   $("nav").innerHTML = TABS.map(([id, icon, label]) =>
     `<button class="${ui.tab === id ? "active" : ""}" onclick="showTab('${id}')"><span class="ni">${icon}</span>${label}</button>`).join("");
 }
 function showTab(name, keep) {
   ui.tab = name;
-  if (!keep) { ui.addr = null; ui.equipId = null; }
+  if (!keep) { ui.addr = null; }
   renderNav();
   const c = $("content");
   if (name === "addresses") renderAddresses(c);
-  if (name === "equip") renderEquipList(c);
-  if (name === "models") renderModels(c);
+  if (name === "catalog") renderCatalog(c);
   if (name === "team") renderTeam(c);
+  if (name === "cabinet") renderCabinet(c);
+  if (name === "report") renderReport(c);
   window.scrollTo(0, 0);
 }
 
@@ -295,16 +326,34 @@ async function doLogin() {
   if (error) return toast("Ошибка входа: " + error.message);
   await startApp();
 }
+let joinToken = "";
+function parseJoinToken() {
+  const m = (location.hash || "").match(/join=([A-Za-z0-9_-]+)/);
+  return m ? m[1] : "";
+}
+async function claimInvite(token) {
+  const { data: role, error } = await sb.rpc("invite_claim", { p_token: token });
+  if (error) return toast("Ошибка приглашения: " + error.message);
+  if (role) toast("Приглашение применено: " + (ROLES[role] || role));
+}
 async function doRegister() {
   const name = $("rg-name").value.trim(), email = $("rg-email").value.trim(),
     pass = $("rg-pass").value, code = $("rg-code").value.trim();
   if (!name || !email || pass.length < 6) return toast("Заполните поля; пароль от 6 символов", true);
-  const { data: allowed } = await sb.rpc("register_allowed", { code: code });
-  if (!allowed) return toast("Код приглашения неверный", true);
+  const invToken = joinToken;
+  if (invToken) {
+    const { data: inv } = await sb.rpc("invite_info", { p_token: invToken });
+    const row = Array.isArray(inv) ? inv[0] : inv;
+    if (!row || !row.role) return toast("Ссылка-приглашение недействительна или уже использована", true);
+  } else {
+    const { data: allowed } = await sb.rpc("register_allowed", { code: code });
+    if (!allowed) return toast("Код приглашения неверный", true);
+  }
   const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name } } });
   if (error) return toast("Ошибка: " + error.message, false);
   if (!data || !data.session) {
     if (data && data.user && !data.user.email_confirmed_at) {
+      if (invToken) { try { localStorage.setItem("rdk-pending-invite", invToken); } catch (e) {} }
       return toast("Аккаунт создан, но нужно подтвердить email. Проверьте почту — или отключите подтверждение в Supabase: Authentication → Providers → Email → Confirm email выключить.", true);
     }
     if (data && data.user) {
@@ -314,6 +363,7 @@ async function doRegister() {
     }
     return toast("Не удалось создать сессию — попробуйте войти.", true);
   }
+  if (invToken) await claimInvite(invToken);
   await startApp();
 }
 function switchAuth(reg) {
@@ -323,12 +373,32 @@ function switchAuth(reg) {
 async function doLogout() { await sb.auth.signOut(); location.reload(); }
 
 async function startApp() {
-  const { data: u } = await sb.auth.getUser();
+  try { const b = document.getElementById("boot-loading"); if (b) b.style.display = "none"; } catch (e) {}
+  let u = null;
+  try { const r = await sb.auth.getUser(); if (r && r.data) u = r.data; } catch (e) {}
+  if (!u || !u.user) {
+    try {
+      const g = await sb.auth.getSession();
+      if (g && g.data && g.data.session && g.data.session.user) u = { user: g.data.session.user };
+    } catch (e) {}
+  }
   if (!u || !u.user) { renderAuth(); return; }
   me = u.user;
   const { data: p } = await sb.from("profiles").select("*").eq("id", me.id).single();
   if (!p) { // профиль ещё не создан триггером (редкий случай) — создаём сами
     await sb.from("profiles").insert({ id: me.id, full_name: (me.user_metadata || {}).full_name || "" });
+  }
+  if ((p || {}).role === "none") {
+    toast("Аккаунт отключён администратором", true);
+    await sb.auth.signOut();
+    me = null;
+    renderAuth();
+    return;
+  }
+  const pend = (() => { try { return localStorage.getItem("rdk-pending-invite"); } catch (e) { return null; } })();
+  if (pend) {
+    try { localStorage.removeItem("rdk-pending-invite"); } catch (e) {}
+    await claimInvite(pend);
   }
   await refreshAll();
   $("auth-screen").classList.add("hidden");
@@ -338,59 +408,493 @@ async function startApp() {
 
 /* ---------- экран авторизации ---------- */
 function renderAuth() {
+  try { const b = document.getElementById("boot-loading"); if (b) b.style.display = "none"; } catch (e) {}
   $("auth-screen").classList.remove("hidden");
   $("main-app").classList.add("hidden");
+  const t = parseJoinToken();
+  if (t) {
+    joinToken = t;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    if (typeof switchAuth === "function") switchAuth(true);
+    const old = document.getElementById("join-badge");
+    if (old) old.remove();
+    sb.rpc("invite_info", { p_token: t }).then(({ data: inv }) => {
+      const row = Array.isArray(inv) ? inv[0] : inv;
+      if (!row || !row.role) return;
+      const box = $("reg-box");
+      if (!box) return;
+      box.insertAdjacentHTML("afterbegin", `<div id="join-badge" class="badge" style="display:block;text-align:center;margin-bottom:8px">✅ Вы приглашены — роль: ${ROLES[row.role] || row.role}</div>`);
+      if ($("rg-code")) $("rg-code").style.display = "none";
+    }).catch(() => {});
+  }
 }
 
 /* ---------- профиль (шапка) ---------- */
 function renderTop() {
-  const p = byId(cache.profiles, me.id) || {};
+  const off = navigator.onLine === false;
   $("top-right").innerHTML =
-    `<button class="icon-btn" onclick="openProfile()">👤</button>`;
-}
-function openProfile() {
-  const p = byId(cache.profiles, me.id) || {};
-  openModal(`<h2>Профиль</h2>
-    <p class="sub">${esc(p.full_name || "")} — ${ROLES[p.role || "editor"]}</p>
-    <button class="btn secondary" onclick="doLogout()">Выйти</button>
-    <button class="btn secondary" onclick="closeModal()">Закрыть</button>`);
+    `<span id="net-badge" class="badge" style="${off ? "" : "display:none"}">📴 офлайн</span>` +
+    `<button class="icon-btn" onclick="showTab('cabinet')">👤</button>`;
 }
 
-/* РДК v1 — данные: адреса, оборудование, модели, команда */
+</script>
+<script>
+/* РДК v2 — данные: адреса, каталог оборудования, оборудование на адресе, команда */
+
+/* ================= ОФЛАЙН (v4.2) =================
+   Без сети: чтение — из локального снимка, записи — в очередь;
+   при появлении сети очередь автоматически отправляется в базу. */
+const OFF_Q = "rdk-offline-queue", OFF_S = "rdk-offline-snapshot";
+let offQueue = (() => { try { return JSON.parse(localStorage.getItem(OFF_Q) || "[]"); } catch (e) { return []; } })();
+let offSnap = (() => { try { return JSON.parse(localStorage.getItem(OFF_S) || "{}"); } catch (e) { return {}; } })();
+let __sbReal = null;
+function offQSave() { try { localStorage.setItem(OFF_Q, JSON.stringify(offQueue)); } catch (e) {} }
+function offSnapSave() {
+  try { localStorage.setItem(OFF_S, JSON.stringify(offSnap)); }
+  catch (e) {
+    try { delete offSnap.events; localStorage.setItem(OFF_S, JSON.stringify(offSnap)); }
+    catch (e2) { try { delete offSnap.photos; localStorage.setItem(OFF_S, JSON.stringify(offSnap)); } catch (e3) {} }
+  }
+}
+function offMatch(row, cond) {
+  return cond.every(c => {
+    const col = c[0], val = c[1], kind = c[2] || "eq";
+    if (kind === "is") return row[col] === null || row[col] === undefined;
+    return String(row[col]) === String(val);
+  });
+}
+function offSnapApply(op, table, payload, cond) {
+  const arr = Array.isArray(offSnap[table]) ? offSnap[table] : (offSnap[table] = []);
+  if (op === "insert") (Array.isArray(payload) ? payload : [payload]).forEach(r => arr.push({ ...r }));
+  else if (op === "update") arr.forEach(r => { if (offMatch(r, cond)) Object.assign(r, payload); });
+  else if (op === "delete") offSnap[table] = arr.filter(r => !offMatch(r, cond));
+  offSnapSave();
+}
+function offNewId() { try { return crypto.randomUUID(); } catch (e) { return "local-" + Date.now() + "-" + Math.random().toString(36).slice(2); } }
+function offIsNetErr(err) {
+  if (!err) return false;
+  if (err.code) return false;
+  const m = err.message || (err && err.toString ? String(err) : "");
+  return /fetch|network|NetworkError|Failed to fetch|Failed to connect/i.test(m);
+}
+let __offToastAt = 0;
+function offNotice(msg) {
+  const now = Date.now();
+  if (now - __offToastAt < 8000) return;
+  __offToastAt = now;
+  if (typeof toast === "function") toast(msg);
+}
+function updateNetBadge() {
+  const b = document.getElementById("net-badge");
+  if (!b) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) b.style.display = ""; else b.style.display = "none";
+}
+/* офлайн-выборка: фильтр, сортировка и лимит — как в SQL, чтобы история и списки не смешивались */
+function offSelectLocal(name, st) {
+  let d = (offSnap[name] || []).slice();
+  st.cond.forEach(c => { d = d.filter(r => c[2] === "is" ? (r[c[0]] == null) : String(r[c[0]]) === String(c[1])); });
+  if (st.orderArgs) {
+    const col = st.orderArgs[0], opt = st.orderArgs[1] || {}, asc = opt.ascending !== false;
+    d.sort((a, b) => {
+      const x = a[col], y = b[col];
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      const r = (typeof x === "number" && typeof y === "number") ? (x - y) : String(x).localeCompare(String(y), "ru");
+      return asc ? r : -r;
+    });
+  }
+  if (st.limitN != null) d = d.slice(0, st.limitN);
+  if (st.single) d = d[0] || null;
+  return d;
+}
+function offWrapClient(real) {
+  function wrapTable(name) {
+    const st = { op: null, payload: null, cond: [], wantData: false, single: false, selArgs: [], orderArgs: null, limitN: null };
+    const W = {
+      select(...a) { if (st.op === null) { st.op = "select"; st.selArgs = a; } else st.wantData = true; return W; },
+      insert(rows) { st.op = "insert"; st.payload = rows; return W; },
+      update(patch) { st.op = "update"; st.payload = patch; return W; },
+      delete() { st.op = "delete"; return W; },
+      eq(col, val) { st.cond.push([col, val, "eq"]); return W; },
+      is(col, val) { st.cond.push([col, val, "is"]); return W; },
+      order(...a) { st.orderArgs = a; return W; },
+      limit(n) { st.limitN = n; return W; },
+      single() { st.single = true; return W; },
+      then(ok, bad) { return run().then(ok, bad); },
+      catch(bad) { return run().catch(bad); }
+    };
+    const online = () => (typeof navigator === "undefined" ? true : navigator.onLine !== false);
+    async function run() {
+      if (st.op === "select" || st.op === null) {
+        if (online()) {
+          try {
+            const rt = real.from(name);
+            let q = rt.select(...st.selArgs);
+            st.cond.forEach(c => { q = c[2] === "is" ? q.is(c[0], c[1]) : q.eq(c[0], c[1]); });
+            if (st.orderArgs) q = q.order(...st.orderArgs);
+            if (st.limitN != null) q = q.limit(st.limitN);
+            if (st.single) q = q.single();
+            const res = await q;
+            if (res && res.error) return res;
+            const d = res && res.data;
+            if (Array.isArray(d)) { offSnap[name] = name === "events" ? d.slice(-300) : d; offSnapSave(); }
+            else if (d) { offSnap[name] = d; offSnapSave(); }
+            return res;
+          } catch (e) {
+            return { data: offSelectLocal(name, st), error: null };
+          }
+        }
+        return { data: offSelectLocal(name, st), error: null };
+      }
+      if (st.op === "insert") {
+        const rows = Array.isArray(st.payload) ? st.payload : [st.payload];
+        if (!online()) {
+          rows.forEach(r => { if (!r.id) r.id = offNewId(); });
+          offSnapApply("insert", name, rows, st.cond);
+          offQueue.push({ op: "insert", table: name, rows, cond: st.cond, ts: Date.now() });
+          offQSave();
+          offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+          return st.wantData ? (st.single ? { data: rows[0], error: null } : { data: rows, error: null }) : { data: null, error: null };
+        }
+        try {
+          const rt = real.from(name);
+          let q = rt.insert(st.payload);
+          if (st.wantData) q = q.select();
+          if (st.single) q = q.single();
+          const res = await q;
+          if (res && res.error && offIsNetErr(res.error)) throw { net: true };
+          if (!res || res.error) return res;
+          return res;
+        } catch (e) {
+          rows.forEach(r => { if (!r.id) r.id = offNewId(); });
+          offSnapApply("insert", name, rows, st.cond);
+          offQueue.push({ op: "insert", table: name, rows, cond: st.cond, ts: Date.now() });
+          offQSave();
+          offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+          return st.wantData ? (st.single ? { data: rows[0], error: null } : { data: rows, error: null }) : { data: null, error: null };
+        }
+      }
+      if (!st.cond.length) return { data: null, error: { message: "обновление без условий" } };
+      if (!online()) {
+        offSnapApply(st.op, name, st.payload, st.cond);
+        offQueue.push({ op: st.op, table: name, patch: st.payload, cond: st.cond, ts: Date.now() });
+        offQSave();
+        offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+        return { data: null, error: null };
+      }
+      try {
+        const rt = real.from(name);
+        let q = st.op === "update" ? rt.update(st.payload) : rt.delete();
+        st.cond.forEach(c => { q = q.eq(c[0], c[1]); });
+        const res = await q;
+        if (res && res.error && offIsNetErr(res.error)) throw { net: true };
+        if (!res || res.error) return res;
+        return res;
+      } catch (e) {
+        offSnapApply(st.op, name, st.payload, st.cond);
+        offQueue.push({ op: st.op, table: name, patch: st.payload, cond: st.cond, ts: Date.now() });
+        offQSave();
+        offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+        return { data: null, error: null };
+      }
+    }
+    return W;
+  }
+  return { auth: real.auth, rpc: (...a) => real.rpc(...a), from: (name) => wrapTable(name) };
+}
+async function offFlush() {
+  if (!offQueue.length || !__sbReal) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const remain = [];
+  let ok = 0, fail = 0;
+  for (let i = 0; i < offQueue.length; i++) {
+    const it = offQueue[i];
+    try {
+      const rt = __sbReal.from(it.table);
+      let q;
+      if (it.op === "insert") q = rt.insert(it.rows);
+      else if (it.op === "update") { q = rt.update(it.patch); it.cond.forEach(c => { q = c[2] === "is" ? q.is(c[0], c[1]) : q.eq(c[0], c[1]); }); }
+      else { q = rt.delete(); it.cond.forEach(c => { q = c[2] === "is" ? q.is(c[0], c[1]) : q.eq(c[0], c[1]); }); }
+      const res = await q;
+      if (res && res.error) { fail++; remain.push(it); continue; }
+      ok++;
+    } catch (e) {
+      remain.push(...offQueue.slice(i));
+      break;
+    }
+  }
+  offQueue = remain; offQSave();
+  if (ok) {
+    toast(fail ? "Синхронизировано: " + ok + " · не удалось: " + fail : "Синхронизировано: " + ok + " изм.");
+    try { await refreshAll(); } catch (e) {}
+  }
+}
+window.addEventListener("online", () => { updateNetBadge(); offFlush(); });
+window.addEventListener("offline", updateNetBadge);
+/* страховка: если за 6 секунд не открылась ни форма, ни приложение — показать форму входа */
+setTimeout(() => {
+  try {
+    const a = document.getElementById("auth-screen"), m = document.getElementById("main-app"), b = document.getElementById("boot-loading");
+    if (b && b.style.display !== "none") return;
+    if (a && a.classList.contains("hidden") && m && m.classList.contains("hidden")) a.classList.remove("hidden");
+  } catch (e) {}
+}, 6000);
+const __sbRealFor = sb;
+__sbReal = __sbRealFor;
+sb = offWrapClient(sb);
 
 /* ================= АДРЕСА ================= */
 function renderAddresses(c) {
-  const q = ui.search.toLowerCase();
-  const types = cache.types;
-  const list = cache.addresses.filter(a =>
-    (!ui.filterType || a.type_id === ui.filterType) &&
-    (!q || a.title.toLowerCase().includes(q)));
+  if (!uiRestored) { uiRestored = true; restoreUi(); }
+  injectAdaptiveCss();
   c.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
       <h1 style="flex:1">Адреса</h1>
-      <button class="btn small" onclick="editAddress(null)">+ Новый адрес</button>
+      ${isEditor() ? `<button class="btn secondary small" onclick="exportCsv()">⬇ Экспорт</button>
+      <button class="btn small" onclick="editAddress(null)">+ Новый адрес</button>` : ""}
     </div>
-    <input id="addr-search" placeholder="🔍 Поиск адреса..." value="${esc(ui.search)}" oninput="ui.search=this.value;renderAddresses($('content'))">
-    <div class="chips">
-      <span class="chip ${!ui.filterType ? "active" : ""}" onclick="ui.filterType='';renderAddresses($('content'))">Все</span>
-      ${types.map(t => `<span class="chip ${ui.filterType === t.id ? "active" : ""}" onclick="ui.filterType='${t.id}';renderAddresses($('content'))">${esc(t.name)}</span>`).join("")}
-    </div>
+    <input id="addr-search" placeholder="🔍 Поиск адреса..." value="${esc(ui.search)}" oninput="ui.search=this.value;renderAddrList()">
+    <div id="addr-filters"></div>
     <div id="addr-list"></div>`;
+  renderAddrFilters();
+  renderAddrList();
+}
+
+/* ---------- РДК v3: подъезды, квартиры, уточнённое место ---------- */
+
+const PLACE_KINDS = ["Подъезд", "Подвал", "Техэтаж", "Цоколь", "Улица/фасад", "Въезд/выезд", "Крыша", "Другое"];
+const APT_CATS = ["Трубка", "Монитор", "Переговорное устройство"];
+let aeSelId = "";   // выбранная позиция каталога в модалке оборудования
+let aptSuggList = []; // подсказки поиска квартиры
+let geoSugg = [];   // подсказки геокодера
+let geoAddrId = null; // адрес, чьи координаты правятся
+let geoTimer = null;
+
+/* человекочитаемое место: «Подъезд 2, этаж 4», «Подвал, под подъездом 2» */
+function fmtPlace(place, entrance, floor) {
+  const p = place || "";
+  if (!p) return "";
+  if (p === "Подъезд") return "Подъезд " + (entrance || "?") + (floor ? ", этаж " + floor : "");
+  if (p === "Подвал") return "Подвал" + (entrance ? ", под подъездом " + entrance : "");
+  if (p === "Техэтаж") return "Техэтаж" + (entrance ? ", в подъезде " + entrance : "");
+  return p + (entrance ? " · подъезд " + entrance : "") + (floor ? " · этаж " + floor : "");
+}
+
+/* ---------- РДК v2.4: адаптивность ---------- */
+
+/* адаптивная вёрстка: телефон → планшет → десктоп; стили живут в исходниках,
+   чтобы версионировать вместе с кодом */
+const ADAPTIVE_CSS = `
+body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+#content { width: 100%; max-width: 920px; margin-left: auto; margin-right: auto; }
+.card-grid { display: grid; gap: 10px; grid-template-columns: 1fr; }
+@media (min-width: 640px) {
+  .card-grid { grid-template-columns: 1fr 1fr; }
+  .ph-grid .ph { width: 96px; height: 96px; }
+}
+@media (min-width: 1024px) {
+  .card-grid { grid-template-columns: repeat(3, 1fr); }
+  .ph-grid .ph { width: 116px; height: 116px; }
+}
+@media (pointer: coarse) {
+  button { min-height: 44px; }
+  .chip { display: inline-flex; align-items: center; min-height: 36px; }
+}
+@media (max-width: 359px) {
+  body { font-size: 16px; }
+  .card-grid { gap: 8px; }
+}
+.ae-wrap { margin-top: 2px; }
+.sugg { max-height: 200px; overflow-y: auto; margin: 4px 0 2px; }
+.sugg-it { padding: 10px 12px; border-top: 1px solid rgba(128,128,128,0.35); cursor: pointer; font-size: 14px; }
+.sugg-it:active { background: rgba(128,128,128,0.15); }
+`;
+let adaptiveCssDone = false;
+
+/* место оборудования: выбор из перечня — подъезд и подкатегории (этаж, техэтаж, подвал) */
+let aeAddrId = "";
+function aeFloors(addressId, ent) {
+  const fs = [];
+  cache.addrEquip.forEach(x => {
+    if (x.address_id !== addressId || x.place !== "Подъезд" || x.entrance !== ent || x.floor == null) return;
+    if (!fs.includes(x.floor)) fs.push(x.floor);
+  });
+  return fs.sort((p, q) => p - q);
+}
+function placeOpts(address) {
+  const n = Math.max(0, (address && address.entrances) || 0);
+  let h = "";
+  for (let i = 1; i <= n; i++) {
+    const fs = aeFloors(address.id, i);
+    let opts = "";
+    for (const f of (fs.length ? fs : [1])) opts += `<option value="Подъезд|${i}|${f}">Этаж ${f}</option>`;
+    opts += `<option value="Подъезд|${i}|__floor">Другой этаж…</option>`;
+    opts += `<option value="Подвал|${i}|">Подвал (под подъездом ${i})</option>`;
+    opts += `<option value="Техэтаж|${i}|">Техэтаж (в подъезде ${i})</option>`;
+    h += `<optgroup label="Подъезд ${i}">${opts}</optgroup>`;
+  }
+  h += `<optgroup label="Свободные места">` +
+    ["Цоколь", "Улица/фасад", "Въезд/выезд", "Крыша", "Другое"].map(p => `<option value="${esc(p)}||">${esc(p)}</option>`).join("") +
+    `<option value="||">Без уточнения</option></optgroup>`;
+  return h;
+}
+function aeSlotParse() {
+  const v = ($("ae-slot") && $("ae-slot").value || "").split("|");
+  return { place: v[0] || "", entrance: parseInt(v[1], 10) || null,
+    manualFloor: v[2] === "__floor", floor: v[2] === "__floor" ? null : (parseInt(v[2], 10) || null) };
+}
+function updAeSlot() {
+  const s = aeSlotParse();
+  if ($("ae-floor-box")) $("ae-floor-box").style.display = s.manualFloor ? "" : "none";
+  const info = $("ae-slot-info");
+  if (info) {
+    const structural = s.place === "Подъезд" || s.place === "Подвал" || s.place === "Техэтаж";
+    const rows = cache.addrEquip.filter(x => x.address_id === aeAddrId
+      && (x.place || "") === s.place
+      && (!structural || (x.entrance || null) === s.entrance)
+      && (s.floor == null || x.floor === s.floor));
+    info.textContent = rows.length
+      ? "В этом месте уже стоит: " + rows.map(r => { const it = byId(cache.models, r.item_id); return (it ? it.name : "позиция") + " — " + fmtQty(r.quantity, it ? it.unit : "шт"); }).join(", ")
+      : (s.place ? "Это место пока свободно" : "");
+  }
+}
+/* перечень оборудования на карточке — сгруппирован по местам */
+function eqRowHtml(r) {
+  const it = byId(cache.models, r.item_id);
+  const nm = it ? it.name : "Позиция";
+  return `<div class="eq-row"><div>
+    <div style="font-weight:600">${esc(nm)} · <span style="color:var(--accent)">${fmtQty(r.quantity, it ? it.unit : "шт")}</span></div>
+    <div class="s">${r.is_client ? "оборудование заказчика" : ""}${r.note ? (r.is_client ? " · " : "") + esc(r.note) : ""}</div></div>
+    <div style="display:flex;gap:6px">
+      ${isEditor() ? `<button class="btn secondary small" onclick="editAddrEquip('${r.id}')">✏️</button>` : ""}
+      ${myRole() === "admin" || r.created_by === (me && me.id) ? `<button class="btn secondary small" onclick="delAddrEquip('${r.id}')">🗑</button>` : ""}
+    </div></div>`;
+}
+function renderEqByPlace(addressId) {
+  const rows = cache.addrEquip.filter(x => x.address_id === addressId);
+  if (!rows.length) return `<p class="sub">Оборудование не отмечено</p>`;
+  const gk = x => {
+    const k = x.place || "";
+    if (k === "Подъезд") return { title: fmtPlace(k, x.entrance, x.floor), r: [0, x.entrance || 0, x.floor == null ? 9999 : x.floor] };
+    if (k === "Подвал") return { title: fmtPlace(k, x.entrance, x.floor), r: [1, x.entrance || 0, 0] };
+    if (k === "Техэтаж") return { title: fmtPlace(k, x.entrance, x.floor), r: [2, x.entrance || 0, 0] };
+    if (!k) return { title: "Место не указано", r: [4, 0, 0] };
+    return { title: fmtPlace(k, x.entrance, x.floor), r: [3, 0, PLACE_KINDS.indexOf(k)] };
+  };
+  const groups = new Map();
+  for (const x of rows) {
+    const gg = gk(x);
+    if (!groups.has(gg.title)) groups.set(gg.title, { sort: gg.r, items: [] });
+    groups.get(gg.title).items.push(x);
+  }
+  return [...groups.entries()]
+    .sort((a, b) => (a[1].sort[0] - b[1].sort[0]) || (a[1].sort[1] - b[1].sort[1]) || (a[1].sort[2] - b[1].sort[2]))
+    .map(([title, gr], gi) => {
+      if (!ui.eqOpen) ui.eqOpen = {};
+      const key = addressId + "|" + title;
+      const open = !!ui.eqOpen[key];
+      return `<div style="margin-top:10px">
+        <div id="eqh-${gi}" class="section-title" style="font-size:13px;cursor:pointer;user-select:none" onclick="toggleEqGroup('${addressId}',${gi},'${esc(title)}',${gr.items.length})">${open ? "▾" : "▸"} 📍 ${esc(title)} · ${gr.items.length}</div>
+        <div id="eqg-${gi}" style="${open ? "" : "display:none"}">${gr.items.map(eqRowHtml).join("")}</div>
+      </div>`;
+    })
+    .join("");
+}
+function toggleEqGroup(addressId, gi, title, count) {
+  if (!ui.eqOpen) ui.eqOpen = {};
+  const key = addressId + "|" + title;
+  ui.eqOpen[key] = !ui.eqOpen[key];
+  const open = ui.eqOpen[key];
+  const box = $("eqg-" + gi);
+  if (box) box.style.display = open ? "" : "none";
+  const head = $("eqh-" + gi);
+  if (head) head.innerHTML = `${open ? "▾" : "▸"} 📍 ${esc(title)} · ${count}`;
+}
+function injectAdaptiveCss() {
+  if (adaptiveCssDone) return;
+  adaptiveCssDone = true;
+  try {
+    const s = document.createElement("style");
+    s.textContent = ADAPTIVE_CSS;
+    (document.head || document.body).appendChild(s);
+  } catch (e) {}
+}
+
+/* фильтры и поиск сохраняются на устройстве и восстанавливаются при открытии */
+function saveUi() {
+  try {
+    if (typeof localStorage === "undefined") return;
+    localStorage.setItem("rdk-ui", JSON.stringify({
+      filterType: ui.filterType, filterStatus: ui.filterStatus,
+      filterBrig: ui.filterBrig, search: ui.search
+    }));
+  } catch (e) {}
+}
+function restoreUi() {
+  try {
+    if (typeof localStorage === "undefined") return;
+    const s = JSON.parse(localStorage.getItem("rdk-ui") || "{}");
+    if (s && typeof s === "object") {
+      if (typeof s.filterType === "string") ui.filterType = s.filterType;
+      if (typeof s.filterStatus === "string") ui.filterStatus = s.filterStatus;
+      if (typeof s.filterBrig === "string") ui.filterBrig = s.filterBrig;
+      if (typeof s.search === "string") ui.search = s.search;
+    }
+  } catch (e) {}
+}
+let uiRestored = false;
+
+/* фильтры: тип, статус, бригада — перерисовываются отдельно, строку поиска не трогают */
+function renderAddrFilters() {
+  const box = $("addr-filters");
+  if (!box) return;
+  const sts = [["", "Все"], ["in_progress", "В работе"], ["done", "Завершено"], ["attention", "Внимание"]];
+  box.innerHTML = `
+    <div class="chips">
+      ${sts.map(([k, v]) => `<span class="chip ${ui.filterStatus === k ? "active" : ""}" onclick="ui.filterStatus='${k}';renderAddrFilters();renderAddrList()">${v}</span>`).join("")}
+    </div>
+    ${cache.brigades.length ? `<select class="fselect" onchange="ui.filterBrig=this.value;renderAddrList()">
+      <option value="">— любая бригада —</option>
+      ${cache.brigades.map(b => `<option value="${b.id}" ${ui.filterBrig === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("")}
+    </select>` : ""}`;
+}
+
+/* при наборе текста перерисовывается только список — строка поиска не пересоздаётся,
+   фокус и набранный текст сохраняются */
+function renderAddrList() {
   const box = $("addr-list");
-  if (!list.length) { box.innerHTML = `<div class="empty">Пока нет адресов.<br>Нажмите «+ Новый адрес»</div>`; return; }
-  box.innerHTML = list.map(a => {
+  if (!box) return;
+  saveUi();
+  const q = ui.search.toLowerCase().trim();
+  const types = cache.types;
+  const list = cache.addresses.filter(a =>
+    (!ui.filterType || a.type_id === ui.filterType) &&
+    (!ui.filterStatus || a.status === ui.filterStatus) &&
+    (!ui.filterBrig || a.brigade_id === ui.filterBrig) &&
+    (!q || a.title.toLowerCase().includes(q) ||
+      (a.contact_name || "").toLowerCase().includes(q) ||
+      (a.contact_phone || "").toLowerCase().includes(q)));
+  if (!list.length) {
+    box.innerHTML = cache.addresses.length
+      ? `<div class="empty">Ничего не найдено по запросу «${esc(ui.search)}»</div>`
+      : `<div class="empty">Пока нет адресов.<br>Нажмите «+ Новый адрес»</div>`;
+    return;
+  }
+  box.innerHTML = '<div class="card-grid">' + list.map(a => {
     const t = byId(types, a.type_id), st = ASTAT[a.status] || ["", "#8a93a3"];
     const br = byId(cache.brigades, a.brigade_id);
-    const eqCount = cache.placements.filter(p => p.address_id === a.id && !p.removed_at).length;
+    const eqCount = cache.addrEquip.filter(x => x.address_id === a.id).length;
     return `<div class="card" onclick="openAddress('${a.id}')">
       <div class="t"><span class="dot" style="background:${st[1]}"></span>${esc(a.title)}
         <span class="badge" style="background:${st[1]}22;color:${st[1]}">${st[0]}</span></div>
-      <div class="s">${t ? esc(t.name) : ""}${br ? " · " + esc(br.name) : ""} · оборудования: ${eqCount}</div>
+      <div class="s">${t ? esc(t.name) : ""}${br ? " · " + esc(br.name) : ""} · позиций оборудования: ${eqCount}</div>
     </div>`;
-  }).join("");
+  }).join("") + '</div>';
 }
 
 function editAddress(id) {
+  if (!isEditor()) return toast("Заполняют адреса администратор и редакторы");
   const a = id ? byId(cache.addresses, id) : null;
   const brigOpts = cache.brigades.map(b => `<option value="${b.id}" ${a && a.brigade_id === b.id ? "selected" : ""}>${esc(b.name)}</option>`).join("");
   const typeOpts = cache.types.map(t => `<option value="${t.id}" ${a && a.type_id === t.id ? "selected" : ""}>${esc(t.name)}</option>`).join("");
@@ -402,6 +906,7 @@ function editAddress(id) {
     <label>Контакты: телефон</label><input id="f-cphone" value="${esc(a ? a.contact_phone : "")}">
     <label>Контакты: примечание (пропуск, домофон охраны...)</label><input id="f-cnote" value="${esc(a ? a.contact_note : "")}">
     <label>Комментарий</label><textarea id="f-comment">${esc(a ? a.comment : "")}</textarea>
+    <label>Подъездов (если квартирный дом)</label><input id="f-entr" type="number" min="0" max="20" inputmode="numeric" value="${a && a.entrances ? a.entrances : ""}" placeholder="0">
     <div class="modal-actions">
       <button class="btn" id="f-save">Сохранить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
@@ -412,15 +917,21 @@ function editAddress(id) {
       title: $("f-title").value.trim(), type_id: $("f-type").value || null,
       brigade_id: $("f-brig").value || null,
       contact_name: $("f-cname").value.trim(), contact_phone: $("f-cphone").value.trim(),
-      contact_note: $("f-cnote").value.trim(), comment: $("f-comment").value.trim()
+      contact_note: $("f-cnote").value.trim(), comment: $("f-comment").value.trim(),
+      entrances: parseInt($("f-entr").value, 10) || 0
     };
     if (!row.title) return toast("Введите адрес");
     let err;
+    let newId = null;
     if (a) { err = (await sb.from("addresses").update(row).eq("id", a.id)).error; }
-    else { row.created_by = me.id; err = (await sb.from("addresses").insert(row).select().single()).error; }
+    else {
+      const res = await sb.from("addresses").insert(row).select().single();
+      err = res.error; newId = res.data ? res.data.id : null;
+    }
     if (err) return toast("Ошибка: " + err.message);
-    await logEvent(a ? a.id : null, null, a ? "Изменён адрес" : "Создан адрес", row.title);
+    await logEvent(a ? a.id : null, a ? "Изменён адрес" : "Создан адрес", row.title);
     await refreshAll(); closeModal();
+    if (newId) autoGeo(newId);
     if (a && ui.addr === a.id) openAddress(a.id); else showTab("addresses", true);
     toast("Сохранено");
   };
@@ -438,7 +949,7 @@ async function openAddress(id) {
   if (!a) return;
   const t = byId(cache.types, a.type_id), br = byId(cache.brigades, a.brigade_id);
   const st = ASTAT[a.status];
-  const activePl = cache.placements.filter(p => p.address_id === id && !p.removed_at);
+  const rows = cache.addrEquip.filter(x => x.address_id === id);
   const evs = (await sb.from("events").select("*").eq("address_id", id).order("created_at", { ascending: false }).limit(30)).data || [];
   const cms = (await sb.from("comments").select("*").eq("address_id", id).order("created_at", { ascending: false }).limit(50)).data || [];
   const nameOf = uid => { const p = byId(cache.profiles, uid); return p ? p.full_name || "?" : "?"; };
@@ -447,15 +958,17 @@ async function openAddress(id) {
       <button class="icon-btn" onclick="showTab('addresses')">←</button>
       <h1 style="flex:1;font-size:20px">${esc(a.title)}</h1>
     </div>
-    <div class="status-btns">
+    ${isEditor() ? `<div class="status-btns">
       ${Object.entries(ASTAT).map(([k, v]) => `<button class="${a.status === k ? "on " + k : ""}" onclick="setAddrStatus('${k}')">${v[0]}</button>`).join("")}
-    </div>
+    </div>` : ""}
     <div class="pane">
       <div class="kv"><span class="k">Тип</span><span class="v">${t ? esc(t.name) : "—"}</span></div>
       <div class="kv"><span class="k">Бригада</span><span class="v">${br ? esc(br.name) : "—"}</span></div>
       <div class="kv"><span class="k">Создан</span><span class="v">${fmtDT(a.created_at)}</span></div>
+      ${a.lat && a.lng ? `<div class="kv"><span class="k">Координаты</span><span class="v"><a href="https://yandex.ru/maps/?pt=${a.lng},${a.lat}&z=17" target="_blank" rel="noopener" style="color:var(--accent)">${a.lat}, ${a.lng} — на карте</a></span></div>` : ""}
       ${a.comment ? `<div class="kv"><span class="k">Комментарий</span><span class="v">${esc(a.comment)}</span></div>` : ""}
-      <button class="btn secondary small" style="margin-top:8px" onclick="editAddress('${a.id}')">Редактировать</button>
+      ${isEditor() ? `<button class="btn secondary small" style="margin-top:8px" onclick="editAddress('${a.id}')">Редактировать</button>` : ""}
+      ${isEditor() ? `<button class="btn secondary small" style="margin-top:6px" onclick="geoEdit('${a.id}')">📍 Координаты</button>` : ""}
     </div>
     <div class="pane">
       <div class="section-title">📞 Контакты</div>
@@ -466,41 +979,38 @@ async function openAddress(id) {
         : `<p class="sub">Не заполнены — добавьте через «Редактировать»</p>`}
     </div>
     <div class="pane">
-      <div class="section-title">🔧 Оборудование на объекте (${activePl.length})</div>
-      ${activePl.length ? activePl.map(p => {
-        const eq = byId(cache.equipment, p.equipment_id);
-        const m = eq ? byId(cache.models, eq.model_id) : null;
-        const nm = m ? [m.vendor, m.model].filter(Boolean).join(" ") : "Оборудование";
-        return `<div class="eq-row"><div><div style="font-weight:600">${esc(nm)}</div>
-          <div class="s">${CATS[m ? m.category : "other"] || "Другое"}${eq && eq.serial ? " · №" + esc(eq.serial) : ""} · ${esc(p.place)}</div></div>
-          <div style="display:flex;gap:6px">
-            <button class="btn secondary small" onclick="openEquip('${p.equipment_id}')">Открыть</button>
-            <button class="btn secondary small" onclick="removePlacement('${p.id}')">Снять</button>
-          </div></div>`;
-      }).join("") : `<p class="sub">Оборудование не установлено</p>`}
-      <button class="btn small" style="width:100%;margin-top:8px" onclick="placeEquip('${a.id}')">+ Установить оборудование</button>
+      <div class="section-title">🔧 Оборудование на объекте (${rows.length})</div>
+      ${renderEqByPlace(id)}
+      ${isEditor() ? `<button class="btn small" style="width:100%;margin-top:8px" onclick="addAddrEquip('${a.id}')">+ Добавить оборудование</button>` : ""}
     </div>
+    <div class="pane" id="apt-pane"></div>
+    <div class="pane" id="ph-pane"></div>
+    <div class="pane" id="chk-pane"></div>
     <div class="pane">
       <div class="section-title">🕐 История</div>
-      ${evs.length ? evs.map(e => `<div class="ev">${esc(e.action)}${e.details ? ": " + esc(e.details) : ""}
+      <div id="ev-list">${evs.length ? evs.map(e => `<div class="ev">${esc(e.action)}${e.details ? ": " + esc(e.details) : ""}
         <div class="who">${fmtDT(e.created_at)} · ${esc(nameOf(e.user_id))}</div></div>`).join("")
-        : `<p class="sub">Пока пусто</p>`}
+        : `<p class="sub">Пока пусто</p>`}</div>
+      ${evs.length >= 30 ? `<button class="btn secondary small" id="ev-all-btn" style="margin-top:8px" onclick="showAllHistory('${a.id}')">Показать всю историю</button>` : ""}
     </div>
     <div class="pane">
       <div class="section-title">💬 Комментарии</div>
       ${cms.length ? cms.map(cm => `<div class="ev">${esc(cm.text)}<div class="who">${fmtDT(cm.created_at)} · ${esc(nameOf(cm.user_id))}</div></div>`).join("") : `<p class="sub">Пока пусто</p>`}
-      <div style="display:flex;gap:8px;margin-top:8px">
+      ${isEditor() ? `<div style="display:flex;gap:8px;margin-top:8px">
         <input id="cm-text" placeholder="Комментарий...">
         <button class="btn small" onclick="addComment('${a.id}')">➤</button>
-      </div>
+      </div>` : ""}
     </div>`;
+  renderAptPane(a.id);
+  renderPhotoPane(a.id);
+  renderCheckPane(a.id);
   window.scrollTo(0, 0);
 }
 
 async function setAddrStatus(s) {
   const { error } = await sb.from("addresses").update({ status: s }).eq("id", ui.addr);
   if (error) return toast("Ошибка: " + error.message);
-  await logEvent(ui.addr, null, "Статус изменён", ASTAT[s][0]);
+  await logEvent(ui.addr, "Статус изменён", ASTAT[s][0]);
   await refreshAll(); openAddress(ui.addr);
 }
 async function addComment(id) {
@@ -511,214 +1021,909 @@ async function addComment(id) {
   await refreshAll(); openAddress(id);
 }
 
-/* ================= ОБОРУДОВАНИЕ ================= */
-function renderEquipList(c) {
-  const st = ui.placeFilter;
-  const list = cache.equipment.filter(e => st === "all" || e.status === st);
-  c.innerHTML = `
-    <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
-      <h1 style="flex:1">Оборудование</h1>
-      <button class="btn small" onclick="editEquip(null)">+ Новая единица</button>
-    </div>
-    <div class="chips">
-      <span class="chip ${st === "all" ? "active" : ""}" onclick="ui.placeFilter='all';showTab('equip',true)">Все</span>
-      ${Object.entries(ESTAT).map(([k, v]) => `<span class="chip ${st === k ? "active" : ""}" onclick="ui.placeFilter='${k}';showTab('equip',true)">${v[0]}</span>`).join("")}
-    </div>
-    <div id="eq-list"></div>`;
-  const box = $("eq-list");
-  if (!list.length) { box.innerHTML = `<div class="empty">Ничего не найдено</div>`; return; }
-  box.innerHTML = list.map(e => {
-    const m = byId(cache.models, e.model_id);
-    const cur = cache.placements.find(p => p.equipment_id === e.id && !p.removed_at);
-    const addr = cur ? byId(cache.addresses, cur.address_id) : null;
-    const est = ESTAT[e.status];
-    return `<div class="card" onclick="openEquip('${e.id}')">
-      <div class="t">${esc(m ? [m.vendor, m.model].filter(Boolean).join(" ") : "Без модели")}</div>
-      <div class="s">${CATS[m ? m.category : "other"] || "Другое"}${e.serial ? " · №" + esc(e.serial) : ""} · ${OWNER[e.owner] || ""}</div>
-      <div class="s"><span class="dot" style="display:inline-block;background:${est[1]}"></span> ${est[0]}${addr ? " · " + esc(addr.title) + ", " + esc(cur.place) : ""}</div>
-    </div>`;
-  }).join("");
-}
+/* ================= ОБОРУДОВАНИЕ НА АДРЕСЕ ================= */
 
-function editEquip(id) {
-  const e = id ? byId(cache.equipment, id) : null;
-  const modelOpts = Object.entries(CATS).map(([ck, cn]) => {
-    const ms = cache.models.filter(m => m.category === ck);
-    if (!ms.length) return "";
-    return `<optgroup label="${cn}">${ms.map(m => `<option value="${m.id}" ${e && e.model_id === m.id ? "selected" : ""}>${esc([m.vendor, m.model].filter(Boolean).join(" "))}</option>`).join("")}</optgroup>`;
-  }).join("");
-  openModal(`<h2>${e ? "Редактировать единицу" : "Новая единица оборудования"}</h2>
-    <label>Модель</label><select id="f-model"><option value="">— выбрать —</option>${modelOpts}</select>
-    ${myRole() === "admin" ? `<button class="btn secondary small" onclick="editModel(null)">+ Новая модель в справочнике</button>` : ""}
-    <label>Серийный / инвентарный номер</label><input id="f-serial" value="${esc(e ? e.serial : "")}">
-    <label>Владелец</label><select id="f-owner">
-      <option value="ours" ${e && e.owner === "ours" ? "selected" : ""}>Наше</option>
-      <option value="client" ${e && e.owner === "client" ? "selected" : ""}>Заказчика</option></select>
-    <label>Статус</label><select id="f-status">
-      ${Object.entries(ESTAT).map(([k, v]) => `<option value="${k}" ${e && e.status === k ? "selected" : ""}>${v[0]}</option>`).join("")}</select>
-    <label>Примечание</label><textarea id="f-note">${esc(e ? e.note : "")}</textarea>
+/* РДК v2.5: свои категории. Базовый список CATS дополняется категориями,
+   которые встречаются у позиций каталога, — категория это свободный текст. */
+function catLabel(k) { return CATS[k] || k; }
+function catGroups() {
+  const base = Object.entries(CATS).map(([k, v]) => [k, v]);
+  const seen = new Set(base.map(p => p[0]));
+  const extra = [];
+  cache.models.forEach(m => {
+    if (m.category && !seen.has(m.category)) { seen.add(m.category); extra.push([m.category, m.category]); }
+  });
+  extra.sort((a, b) => a[1].localeCompare(b[1], "ru"));
+  return base.concat(extra);
+}
+function updCatInput() {
+  const el = $("m-newcat");
+  if (el) el.style.display = $("m-cat").value === "__new" ? "" : "none";
+}
+function addAddrEquip(addressId, preselect) {
+  aeSelId = preselect || "";
+  aeAddrId = addressId;
+  const pre = aeSelId ? byId(cache.models, aeSelId) : null;
+  const unitHint = pre ? pre.unit : "шт";
+  openModal(`<h2>Добавить оборудование</h2>
+    <label>Позиция каталога</label>
+    <div class="ae-wrap"><input id="ae-item-name" placeholder="Начните вводить название..." value="${esc(pre ? pre.name : "")}" oninput="aeSuggest()"><div id="ae-sugg" class="sugg"></div></div>
+    <button class="btn secondary small" style="margin-bottom:6px" onclick="editCatalogItem(null, '${addressId}')">+ Новая позиция в каталоге</button>
+    <label>Количество</label><input id="ae-qty" type="number" step="any" min="0" inputmode="decimal" value="1">
+    <div class="sub" id="ae-unit-hint">${unitHint}</div>
+    <label>Место (выберите из перечня)</label>
+    <select id="ae-slot" onchange="updAeSlot()">${placeOpts(byId(cache.addresses, addressId))}</select>
+    <div class="sub" id="ae-slot-info"></div>
+    <div id="ae-floor-box" style="display:none"><label>Этаж</label><input id="ae-floor" type="number" min="0" inputmode="numeric"></div>
+    <label>Примечание (необязательно)</label><input id="ae-note" value="">
+    <label style="display:flex;align-items:center;gap:8px;margin-top:6px">
+      <input id="ae-client" type="checkbox" style="width:auto;min-height:0"> Это оборудование заказчика</label>
     <div class="modal-actions">
-      <button class="btn" id="f-save">Сохранить</button>
+      <button class="btn" id="ae-save">Добавить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
-  $("f-save").onclick = async () => {
-    const row = { model_id: $("f-model").value || null, serial: $("f-serial").value.trim(),
-      owner: $("f-owner").value, status: $("f-status").value, note: $("f-note").value.trim() };
-    if (!row.model_id) return toast("Выберите модель (или создайте)");
-    let err, created;
-    if (e) { err = (await sb.from("equipment").update(row).eq("id", e.id)).error; created = e; }
-    else { const r = await sb.from("equipment").insert(row).select().single(); err = r.error; created = r.data; }
+  updAeSlot();
+  $("ae-save").onclick = async () => {
+    if (!aeSelId) return toast("Выберите позицию из списка");
+    const qty = parseFloat(($("ae-qty").value || "").replace(",", "."));
+    if (!(qty > 0)) return toast("Укажите количество");
+    const sp = aeSlotParse();
+    if (sp.manualFloor && ($("ae-floor").value === "" || $("ae-floor").value == null)) return toast("Укажите этаж");
+    const item = byId(cache.models, aeSelId);
+    const row = {
+      address_id: addressId, item_id: aeSelId, quantity: qty,
+      place: sp.place,
+      entrance: sp.entrance,
+      floor: sp.manualFloor ? (parseInt($("ae-floor").value, 10) || null) : sp.floor,
+      is_client: $("ae-client").checked,
+      note: $("ae-note").value.trim(), created_by: me.id
+    };
+    const { error } = await sb.from("address_equipment").insert(row);
+    if (error) return toast("Ошибка: " + error.message);
+    const desc = item.name + " — " + fmtQty(qty, item.unit) + (row.place ? ", место: " + fmtPlace(row.place, row.entrance, row.floor) : "") + (row.is_client ? " (заказчика)" : "");
+    await logEvent(addressId, "Добавлено оборудование", desc);
+    await refreshAll(); closeModal(); openAddress(addressId); toast("Добавлено");
+  };
+}
+function updAeUnit() {
+  const it = byId(cache.models, aeSelId);
+  if ($("ae-unit-hint")) $("ae-unit-hint").textContent = it ? it.unit : "шт";
+}
+function editAddrEquip(id) {
+  const r = byId(cache.addrEquip, id);
+  if (!r) return;
+  aeSelId = r.item_id || "";
+  aeAddrId = r.address_id;
+  const it = aeSelId ? byId(cache.models, aeSelId) : null;
+  const aa = byId(cache.addresses, r.address_id);
+  openModal(`<h2>Оборудование на объекте</h2>
+    <label>Позиция каталога</label>
+    <div class="ae-wrap"><input id="ae-item-name" placeholder="Начните вводить название..." value="${esc(it ? it.name : "")}" oninput="aeSuggest()"><div id="ae-sugg" class="sugg"></div></div>
+    <label>Количество</label><input id="ae-qty" type="number" step="any" min="0" inputmode="decimal" value="${r.quantity}">
+    <div class="sub" id="ae-unit-hint">${it ? it.unit : "шт"}</div>
+    <label>Место (выберите из перечня)</label>
+    <select id="ae-slot" onchange="updAeSlot()">${placeOpts(aa)}</select>
+    <div class="sub" id="ae-slot-info"></div>
+    <div id="ae-floor-box" style="display:none"><label>Этаж</label><input id="ae-floor" type="number" min="0" inputmode="numeric"></div>
+    <label>Примечание</label><input id="ae-note" value="${esc(r.note || "")}">
+    <label style="display:flex;align-items:center;gap:8px;margin-top:6px">
+      <input id="ae-client" type="checkbox" ${r.is_client ? "checked" : ""} style="width:auto;min-height:0"> Это оборудование заказчика</label>
+    <div class="modal-actions">
+      <button class="btn" id="ae-save">Сохранить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  const sv0 = (r.place || "") + "|" + (r.entrance || "") + "|" + (r.floor == null ? "" : r.floor);
+  const sl = $("ae-slot");
+  sl.value = sv0;
+  if (sl.value !== sv0) {
+    const o = document.createElement("option");
+    o.value = sv0; o.textContent = fmtPlace(r.place, r.entrance, r.floor);
+    sl.appendChild(o); sl.value = sv0;
+  }
+  updAeSlot();
+  $("ae-save").onclick = async () => {
+    if (!aeSelId) return toast("Выберите позицию из списка");
+    const qty = parseFloat(($("ae-qty").value || "").replace(",", "."));
+    if (!(qty > 0)) return toast("Укажите количество");
+    const sp = aeSlotParse();
+    if (sp.manualFloor && ($("ae-floor").value === "" || $("ae-floor").value == null)) return toast("Укажите этаж");
+    const item = byId(cache.models, aeSelId);
+    const row = {
+      item_id: aeSelId, quantity: qty, place: sp.place,
+      entrance: sp.entrance,
+      floor: sp.manualFloor ? (parseInt($("ae-floor").value, 10) || null) : sp.floor,
+      is_client: $("ae-client").checked, note: $("ae-note").value.trim(), updated_at: new Date().toISOString()
+    };
+    const { error } = await sb.from("address_equipment").update(row).eq("id", id);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(r.address_id, "Изменено оборудование",
+      item.name + " — " + fmtQty(qty, item.unit) + (row.place ? ", место: " + fmtPlace(row.place, row.entrance, row.floor) : ""));
+    await refreshAll(); closeModal(); openAddress(r.address_id); toast("Сохранено");
+  };
+}
+async function delAddrEquip(id) {
+  const r = byId(cache.addrEquip, id);
+  if (!r) return;
+  const it = byId(cache.models, r.item_id);
+  const nm = (it ? it.name : "позиция") + " — " + fmtQty(r.quantity, it ? it.unit : "шт");
+  if (!confirm("Убрать с объекта: " + nm + "?")) return;
+  const { error } = await sb.from("address_equipment").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await logEvent(r.address_id, "Убрано оборудование", nm);
+  await refreshAll(); if (ui.addr) openAddress(ui.addr); toast("Убрано");
+}
+
+/* ================= ФИЛЬТРЫ И ЭКСПОРТ ================= */
+function buildCsv() {
+  const rows = [["Адрес", "Тип", "Статус", "Бригада", "Контакт", "Телефон", "Оборудование", "Чек-лист", "Создан"]];
+  cache.addresses.forEach(a => {
+    const t = byId(cache.types, a.type_id), br = byId(cache.brigades, a.brigade_id);
+    const eq = cache.addrEquip.filter(x => x.address_id === a.id).map(x => {
+      const it = byId(cache.models, x.item_id);
+      return (it ? it.name : "позиция") + " — " + fmtQty(x.quantity, it ? it.unit : "шт") + (x.place ? " (" + fmtPlace(x.place, x.entrance, x.floor) + ")" : "");
+    }).join("; ");
+    const chk = cache.addrChecks.filter(x => x.address_id === a.id);
+    const chkd = chk.filter(x => x.done).length;
+    rows.push([
+      a.title, t ? t.name : "", (ASTAT[a.status] || ["", ""])[0], br ? br.name : "",
+      a.contact_name || "", a.contact_phone || "", eq,
+      chk.length ? chkd + "/" + chk.length : "", fmtDT(a.created_at)
+    ]);
+  });
+  return "\uFEFF" + rows.map(r => r.map(c => '"' + String(c == null ? "" : c).replace(/"/g, '""') + '"').join(";")).join("\r\n");
+}
+
+function exportCsv() {
+  const blob = new Blob([buildCsv()], { type: "text/csv;charset=utf-8" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "rdk-export-" + new Date().toISOString().slice(0, 10) + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ================= ЧЕК-ЛИСТЫ ================= */
+function userName(uid) {
+  const p = byId(cache.profiles, uid);
+  return p ? p.full_name || "?" : "?";
+}
+
+function renderCheckPane(addressId) {
+  const pane = $("chk-pane");
+  if (!pane) return;
+  const items = cache.addrChecks.filter(x => x.address_id === addressId).sort((a, b) => a.sort - b.sort);
+  const doneN = items.filter(x => x.done).length;
+  pane.innerHTML = `
+    <div class="section-title">✅ Чек-лист (${doneN}/${items.length})</div>
+    ${items.length ? items.map(r => `<div class="eq-row">
+      <div style="display:flex;align-items:center;gap:10px;min-width:0">
+        <span class="chk-box ${r.done ? "on" : ""}" onclick="toggleCheckItem('${r.id}')">${r.done ? "✓" : ""}</span>
+        <div style="min-width:0;${r.done ? "text-decoration:line-through;color:var(--muted)" : ""}">
+          <div style="font-weight:600">${esc(r.title)}</div>
+          ${r.done && r.done_by ? `<div class="s">отметил: ${esc(userName(r.done_by))}${r.done_at ? " · " + fmtDT(r.done_at) : ""}</div>` : ""}
+        </div>
+      </div>
+      ${isEditor() ? `<button class="btn secondary small" onclick="delCheckItem('${r.id}')">🗑</button>` : ""}
+    </div>`).join("") : `<p class="sub">Пунктов нет — добавьте вручную или примените шаблон</p>`}
+    ${isEditor() ? `<div style="display:flex;gap:8px;margin-top:8px">
+      <button class="btn small" style="flex:1" onclick="applyCheckTpl('${addressId}')">📋 Шаблон</button>
+      <button class="btn secondary small" style="flex:1" onclick="addCheckItem('${addressId}')">+ Пункт</button>
+    </div>` : ""}`;
+}
+
+async function toggleCheckItem(id) {
+  const it = byId(cache.addrChecks, id);
+  if (!it) return;
+  const done = !it.done;
+  const { error } = await sb.from("address_checklist_items")
+    .update({ done, done_by: done ? me.id : null, done_at: done ? new Date().toISOString() : null })
+    .eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  if (done) await logEvent(it.address_id, "Чек-лист", "Выполнено: " + it.title);
+  it.done = done; it.done_by = done ? me.id : null; it.done_at = done ? new Date().toISOString() : null;
+  renderCheckPane(it.address_id);
+}
+
+function addCheckItem(addressId) {
+  if (!isEditor()) return toast("Чек-лист ведут администратор и редакторы");
+  openModal(`<h2>Новый пункт чек-листа</h2>
+    <label>Пункт</label><input id="ci-title" placeholder="Протянуть кабель">
+    <div class="modal-actions">
+      <button class="btn" id="ci-save">Добавить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("ci-save").onclick = async () => {
+    const title = $("ci-title").value.trim();
+    if (!title) return toast("Введите текст пункта");
+    const same = cache.addrChecks.filter(x => x.address_id === addressId);
+    const maxSort = same.length ? Math.max(...same.map(x => x.sort)) : 0;
+    const { error } = await sb.from("address_checklist_items")
+      .insert({ address_id: addressId, title, sort: maxSort + 10, created_by: me.id });
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(addressId, "Чек-лист", "Добавлен пункт: " + title);
+    await refreshAll(); closeModal(); openAddress(addressId); toast("Добавлено");
+  };
+}
+
+async function delCheckItem(id) {
+  const it = byId(cache.addrChecks, id);
+  if (!it) return;
+  if (!confirm("Удалить пункт: " + it.title + "?")) return;
+  const { error } = await sb.from("address_checklist_items").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  cache.addrChecks = cache.addrChecks.filter(x => x.id !== id);
+  renderCheckPane(it.address_id);
+}
+
+async function applyCheckTpl(addressId) {
+  if (!isEditor()) return toast("Чек-лист ведут администратор и редакторы");
+  if (!cache.checkTpl.length) return editCheckTemplate(null);
+  openModal(`<h2>Применить шаблон</h2>
+    <p class="sub">Пункты шаблона добавятся в чек-лист адреса</p>
+    ${cache.checkTpl.map(t => {
+      const n = cache.checkTplItems.filter(i => i.template_id === t.id).length;
+      return `<div class="list-row" onclick="insertTplItems('${t.id}','${addressId}')">
+        <div><div style="font-weight:600">${esc(t.title)}</div><div class="s">пунктов: ${n}</div></div><div>›</div></div>`;
+    }).join("")}
+    <div class="modal-actions">
+      <button class="btn secondary" onclick="editCheckTemplate(null)">+ Новый шаблон</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+}
+
+async function insertTplItems(tid, addressId) {
+  const tpl = byId(cache.checkTpl, tid);
+  if (!tpl) return;
+  const items = cache.checkTplItems.filter(i => i.template_id === tid)
+    .sort((x, y) => x.sort - y.sort)
+    .map(i => ({ address_id: addressId, title: i.title, sort: i.sort, created_by: me.id }));
+  if (!items.length) return toast("В шаблоне нет пунктов");
+  const { error } = await sb.from("address_checklist_items").insert(items);
+  if (error) return toast("Ошибка: " + error.message);
+  await logEvent(addressId, "Применён шаблон чек-листа", tpl.title + " — " + items.length + " п.");
+  await refreshAll(); closeModal(); openAddress(addressId); toast("Шаблон применён");
+}
+
+async function showAllHistory(addressId) {
+  const evs = (await sb.from("events").select("*").eq("address_id", addressId)
+    .order("created_at", { ascending: false })).data || [];
+  const box = $("ev-list");
+  if (!box) return;
+  box.innerHTML = evs.length ? evs.map(e => `<div class="ev">${esc(e.action)}${e.details ? ": " + esc(e.details) : ""}
+    <div class="who">${fmtDT(e.created_at)} · ${esc(userName(e.user_id))}</div></div>`).join("")
+    : `<p class="sub">Пока пусто</p>`;
+  const btn = $("ev-all-btn");
+  if (btn && btn.remove) btn.remove();
+}
+
+function editCheckTemplate(id) {
+  if (!isEditor()) return toast("Шаблоны ведут администратор и редакторы");
+  const t = id ? byId(cache.checkTpl, id) : null;
+  const items = t ? cache.checkTplItems.filter(i => i.template_id === t.id).sort((a, b) => a.sort - b.sort) : [];
+  openModal(`<h2>${t ? "Шаблон чек-листа" : "Новый шаблон"}</h2>
+    <label>Название</label><input id="ct-title" value="${esc(t ? t.title : "")}" placeholder="Монтаж домофона">
+    ${t ? `<div class="section-title" style="margin-top:10px">Пункты (${items.length})</div>
+      ${items.length ? items.map(i => `<div class="eq-row"><div style="font-weight:600;min-width:0">${esc(i.title)}</div>
+        <button class="btn secondary small" onclick="delTplItem('${i.id}','${t.id}')">🗑</button></div>`).join("")
+        : `<p class="sub">Пунктов пока нет</p>`}
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <input id="ct-new" placeholder="Новый пункт">
+        <button class="btn small" onclick="addTplItem('${t.id}')">+</button>
+      </div>` : ""}
+    <div class="modal-actions">
+      <button class="btn" id="ct-save">${t ? "Сохранить" : "Создать"}</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("ct-save").onclick = async () => {
+    const title = $("ct-title").value.trim();
+    if (!title) return toast("Введите название");
+    let err, newId;
+    if (t) {
+      err = (await sb.from("checklist_templates").update({ title }).eq("id", t.id)).error;
+      newId = t.id;
+    } else {
+      const r = await sb.from("checklist_templates").insert({ title, created_by: me.id }).select().single();
+      err = r.error; newId = r.data && r.data.id;
+    }
     if (err) return toast("Ошибка: " + err.message);
     await refreshAll(); closeModal();
-    if (created) showTab("equip", true); if (e) openEquip(e.id);
+    if (t) showTab("catalog", true); else editCheckTemplate(newId);
     toast("Сохранено");
   };
 }
 
-async function openEquip(id) {
-  ui.equipId = id;
-  const e = byId(cache.equipment, id);
-  if (!e) return;
-  const m = byId(cache.models, e.model_id);
-  const hist = cache.placements.filter(p => p.equipment_id === id).sort((a, b) => b.installed_at.localeCompare(a.installed_at));
-  const cur = hist.find(p => !p.removed_at);
-  const addr = cur ? byId(cache.addresses, cur.address_id) : null;
-  const est = ESTAT[e.status];
-  const nameOf = uid => { const p = byId(cache.profiles, uid); return p ? p.full_name || "?" : "?"; };
-  $("content").innerHTML = `
-    <div style="display:flex;align-items:center;gap:10px;padding:14px 0 6px">
-      <button class="icon-btn" onclick="showTab('equip')">←</button>
-      <h1 style="flex:1;font-size:20px">${esc(m ? [m.vendor, m.model].filter(Boolean).join(" ") : "Оборудование")}</h1>
-    </div>
-    <div class="pane">
-      <div class="kv"><span class="k">Категория</span><span class="v">${CATS[m ? m.category : "other"] || "—"}</span></div>
-      <div class="kv"><span class="k">Серийник</span><span class="v">${e.serial ? "№" + esc(e.serial) : "—"}</span></div>
-      <div class="kv"><span class="k">Владелец</span><span class="v">${OWNER[e.owner]}</span></div>
-      <div class="kv"><span class="k">Статус</span><span class="v"><span class="dot" style="display:inline-block;background:${est[1]}"></span> ${est[0]}</span></div>
-      ${e.note ? `<div class="kv"><span class="k">Примечание</span><span class="v">${esc(e.note)}</span></div>` : ""}
-      <div class="kv"><span class="k">Сейчас стоит</span><span class="v">${addr ? esc(addr.title) + ", " + esc(cur.place) : "—"}</span></div>
-    </div>
-    <div class="status-btns">
-      <button class="btn secondary" onclick="editEquip('${e.id}')">Редактировать</button>
-      ${e.status !== "retired" && e.status !== "stock" ? `<button class="btn secondary" onclick="placeEquip(null,'${e.id}')">Переместить</button>` : ""}
-    </div>
-    <div class="pane">
-      <div class="section-title">🕐 История размещений</div>
-      ${hist.length ? hist.map(p => {
-        const pa = p.address_id ? byId(cache.addresses, p.address_id) : null;
-        return `<div class="ev">${pa ? esc(pa.title) : "—"}, ${esc(p.place)} · ${fmtDT(p.installed_at)}${p.removed_at ? " → снято " + fmtDT(p.removed_at) : ""}
-          <div class="who">${esc(nameOf(p.installed_by))}</div></div>`;
-      }).join("") : `<p class="sub">Пока пусто</p>`}
-    </div>`;
-  window.scrollTo(0, 0);
+async function addTplItem(tid) {
+  const title = ($("ct-new").value || "").trim();
+  if (!title) return toast("Введите текст пункта");
+  const items = cache.checkTplItems.filter(i => i.template_id === tid);
+  const maxSort = items.length ? Math.max(...items.map(i => i.sort)) : 0;
+  const { error } = await sb.from("checklist_template_items")
+    .insert({ template_id: tid, title, sort: maxSort + 10 });
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); editCheckTemplate(tid);
 }
 
-/* Установка/перемещение оборудования */
-function placeEquip(addressId, equipId) {
-  const stockList = cache.equipment.filter(e => e.status === "stock");
-  const eqOpts = stockList.map(e => {
-    const m = byId(cache.models, e.model_id);
-    return `<option value="${e.id}">${esc([m && m.vendor, m && m.model].filter(Boolean).join(" ") || "—")}${e.serial ? " №" + esc(e.serial) : ""}</option>`;
-  }).join("");
-  const addrOpts = cache.addresses.map(a => `<option value="${a.id}" ${a.id === addressId ? "selected" : ""}>${esc(a.title)}</option>`).join("");
-  const placeOpts = PLACES.map(p => `<option>${esc(p)}</option>`).join("");
-  openModal(`<h2>Установить оборудование</h2>
-    ${!equipId ? `
-    <div class="section-title">Из чего</div>
-    <label>Со склада</label><select id="p-eq"><option value="">— выбрать —</option>${eqOpts}</select>
-    <p class="sub">Нет на складе? Добавьте новую единицу:</p>
-    <button class="btn secondary small" onclick="closeModal();editEquip(null)">+ Новая единица</button>` : ""}
-    <label>Адрес</label><select id="p-addr"><option value="">— выбрать —</option>${addrOpts}</select>
-    <label>Где стоит</label><select id="p-place">${placeOpts}</select>
-    <div class="modal-actions">
-      <button class="btn" id="p-save">Установить</button>
-      <button class="btn secondary" onclick="closeModal()">Отмена</button>
-    </div>`);
-  $("p-save").onclick = async () => {
-    let eqId = equipId || $("p-eq").value;
-    const addrId = $("p-addr").value, place = $("p-place").value;
-    if (!eqId || !addrId) return toast("Выберите оборудование и адрес");
-    // закрыть активные размещения этой единицы
-    await sb.from("placements").update({ removed_at: new Date().toISOString() })
-      .eq("equipment_id", eqId).is("removed_at", null);
-    const { error } = await sb.from("placements").insert({
-      equipment_id: eqId, address_id: addrId, place, installed_by: me.id });
+async function delTplItem(iid, tid) {
+  const it = byId(cache.checkTplItems, iid);
+  if (!confirm("Удалить пункт: " + (it ? it.title : "") + "?")) return;
+  const { error } = await sb.from("checklist_template_items").delete().eq("id", iid);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); editCheckTemplate(tid);
+}
+
+/* ================= ФОТО И КООРДИНАТЫ ================= */
+let photoUrls = {}; /* id -> data_url: сами снимки не тянутся со всеми данными, подгружаются при открытии объекта */
+function renderPhotoPane(addressId) {
+  const pane = $("ph-pane");
+  if (!pane) return;
+  const phs = cache.photos.filter(p => p.address_id === addressId);
+  const draw = withSrc => {
+    pane.innerHTML = `
+    <div class="section-title">📷 Фото (${phs.length})</div>
+    ${phs.length ? `<div class="ph-grid">${phs.map(p => `<img class="ph"${withSrc && photoUrls[p.id] ? ` src="${photoUrls[p.id]}"` : ""} alt="фото" loading="lazy" onclick="viewPhoto('${p.id}')">`).join("")}</div>` : `<p class="sub">Фото пока нет</p>`}
+    ${isEditor() ? `<label class="btn small" style="display:block;text-align:center;margin-top:8px;cursor:pointer">📷 Добавить фото
+      <input type="file" id="ph-input" accept="image/*" style="display:none" onchange="addPhoto('${addressId}')"></label>` : ""}`;
+  };
+  draw(false);
+  if (!phs.length) return;
+  if (phs.every(p => photoUrls[p.id])) { draw(true); return; }
+  (async () => {
+    const res = await sb.from("photos").select("id,data_url").eq("address_id", addressId);
+    if (res && res.error) return;
+    ((res && res.data) || []).forEach(p => { photoUrls[p.id] = p.data_url; });
+    if ($("ph-pane") === pane) draw(true);
+  })();
+}
+
+/* фото сжимается в телефоне: максимум 1280 px, JPEG 70% — хранится прямо в базе */
+function compressPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 1280;
+        let w = img.width, h = img.height;
+        if (w > max || h > max) { const k = max / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
+        const cnv = document.createElement("canvas");
+        cnv.width = w; cnv.height = h;
+        cnv.getContext("2d").drawImage(img, 0, 0, w, h);
+        resolve(cnv.toDataURL("image/jpeg", 0.7));
+      };
+      img.onerror = reject;
+      img.src = r.result;
+    };
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+async function addPhoto(addressId) {
+  const f = $("ph-input") && $("ph-input").files ? $("ph-input").files[0] : null;
+  if (!f) return;
+  try {
+    const dataUrl = await compressPhoto(f);
+    const { data: rec, error } = await sb.from("photos").insert({ address_id: addressId, data_url: dataUrl, created_by: me.id }).select().single();
     if (error) return toast("Ошибка: " + error.message);
-    await sb.from("equipment").update({ status: "installed" }).eq("id", eqId);
-    const eq = byId(cache.equipment, eqId), m = eq ? byId(cache.models, eq.model_id) : null;
-    await logEvent(addrId, eqId, "Установлено оборудование",
-      [(m && [m.vendor, m.model].filter(Boolean).join(" ")) || "—", place].join(", "));
-    await refreshAll(); closeModal();
-    if (ui.addr) openAddress(ui.addr); else showTab("equip", true);
-    toast("Установлено");
-  };
+    if (rec && rec.id) {
+      cache.photos.push({ id: rec.id, address_id: addressId, created_by: me.id, created_at: new Date().toISOString() });
+      photoUrls[rec.id] = dataUrl;
+    }
+    await logEvent(addressId, "Добавлено фото", "");
+    renderPhotoPane(addressId); toast("Фото добавлено");
+  } catch (e) {
+    toast("Не удалось обработать фото");
+  }
+  if ($("ph-input")) $("ph-input").value = "";
 }
 
-async function removePlacement(pid) {
-  const p = cache.placements.find(x => x.id === pid);
+async function viewPhoto(id) {
+  const p = byId(cache.photos, id);
   if (!p) return;
-  const eq = byId(cache.equipment, p.equipment_id);
-  const m = eq ? byId(cache.models, eq.model_id) : null;
-  const nm = m ? [m.vendor, m.model].filter(Boolean).join(" ") : "оборудование";
-  openModal(`<h2>Снять «${esc(nm)}» с объекта</h2>
-    <label>Куда девается единица</label><select id="r-dest">
-      <option value="stock">На склад</option>
-      <option value="repair">В ремонт</option>
-      <option value="retired">Списать</option>
-      ${eq && eq.owner === "client" ? `<option value="client">Оставлена заказчику</option>` : ""}</select>
+  let src = photoUrls[id];
+  if (!src) {
+    const r = await sb.from("photos").select("data_url").eq("id", id).single();
+    if (r && r.data) { src = r.data.data_url; photoUrls[id] = src; }
+  }
+  if (!src) return;
+  openModal(`<h2>Фото</h2>
+    <img src="${src}" alt="фото" style="width:100%;border-radius:10px">
     <div class="modal-actions">
-      <button class="btn" id="r-save">Снять</button>
+      ${isEditor() && (myRole() === "admin" || p.created_by === (me && me.id)) ? `<button class="btn danger" onclick="delPhoto('${p.id}')">Удалить</button>` : ""}
+      <button class="btn secondary" onclick="closeModal()">Закрыть</button>
+    </div>`);
+}
+
+async function delPhoto(id) {
+  const p = byId(cache.photos, id);
+  if (!p) return;
+  if (!confirm("Удалить фото?")) return;
+  const { error } = await sb.from("photos").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  cache.photos = cache.photos.filter(x => x.id !== id);
+  delete photoUrls[id];
+  closeModal();
+  if (ui.addr) openAddress(ui.addr); else renderPhotoPane(p.address_id);
+  toast("Удалено");
+}
+
+function applyGps(addressId, close) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return toast("Геолокация не поддерживается этим устройством");
+  toast("Определяю координаты...");
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = Math.round(pos.coords.latitude * 1000000) / 1000000;
+    const lng = Math.round(pos.coords.longitude * 1000000) / 1000000;
+    const { error } = await sb.from("addresses").update({ lat, lng }).eq("id", addressId);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(addressId, "Координаты обновлены", lat + ", " + lng);
+    await refreshAll();
+    if (close) closeModal();
+    if (ui.addr === addressId) openAddress(addressId);
+    toast("Координаты сохранены");
+  }, () => toast("Не удалось определить координаты — разрешите доступ к местоположению"), { enableHighAccuracy: true, timeout: 10000 });
+}
+
+/* РДК v3: окно координат — GPS или поиск адреса с подсказками (открытый
+   геокодер OpenStreetMap, без ключей; поиск уточняется окрестностью точки) */
+function geoEdit(addressId) {
+  const a = byId(cache.addresses, addressId);
+  if (!a) return;
+  geoAddrId = addressId; geoSugg = [];
+  openModal(`<h2>Координаты</h2>
+    ${a.lat && a.lng ? `<p class="sub">Сейчас: ${a.lat}, ${a.lng} — <a href="https://yandex.ru/maps/?pt=${a.lng},${a.lat}&z=17" target="_blank" rel="noopener" style="color:var(--accent)">на карте</a></p>` : `<p class="sub">Координаты не заданы</p>`}
+    <button class="btn" style="width:100%" onclick="applyGps('${addressId}', true)">📍 Моё местоположение</button>
+    <div class="sub" style="margin:10px 0 6px">Или коснитесь точки на карте и перетащите её в нужное место</div>
+    <div id="geo-map" style="height:260px;border-radius:12px;overflow:hidden"></div>
+    <div class="sub" style="margin:6px 0">Точка: <span id="geo-cur">${a.lat && a.lng ? a.lat + ", " + a.lng : "не задана"}</span></div>
+    <button class="btn" style="width:100%" onclick="saveGeoMap('${addressId}')">💾 Сохранить точку на карте</button>
+    <div style="height:10px"></div>
+    <label>Или введите адрес — выберите из подсказок</label>
+    <div class="ae-wrap"><input id="geo-q" placeholder="Например: Рязань, ул. Горная, 12" oninput="geoSearch(this.value)"><div id="geo-sugg" class="sugg"></div></div>
+    <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Отмена</button></div>`);
+  initGeoMap(addressId);
+}
+function geoSearch(q) {
+  geoSugg = [];
+  if ($("geo-sugg")) $("geo-sugg").innerHTML = "";
+  if (!q || q.trim().length < 4) return;
+  clearTimeout(geoTimer);
+  geoTimer = setTimeout(() => geoFetch(q), 450);
+}
+async function geoFetch(q) {
+  const box = $("geo-sugg");
+  if (!box) return;
+  if (typeof fetch === "undefined") { box.innerHTML = `<div class="sugg-it">Поиск адреса недоступен</div>`; return; }
+  box.innerHTML = `<div class="sugg-it">Ищу...</div>`;
+  const a = byId(cache.addresses, geoAddrId);
+  const near = a && a.lat && a.lng ? { lat: a.lat, lng: a.lng } : { lat: 54.62, lng: 39.78 };
+  const nominatimSearch = async () => {
+    const viewbox = a && a.lat && a.lng ? `&viewbox=${a.lng - 0.3},${a.lat + 0.3},${a.lng + 0.3},${a.lat - 0.3}` : "";
+    try {
+      const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ru&countrycodes=ru" + viewbox + "&q=" + encodeURIComponent(q));
+      const arr = await res.json();
+      geoSugg = (arr || []).map(x => ({ lat: parseFloat(x.lat), lng: parseFloat(x.lon), name: x.display_name }));
+    } catch (e) { geoSugg = []; }
+  };
+  let yOk = false;
+  if (YGEO_KEY) {
+    try {
+      const res = await fetch("https://geocode-maps.yandex.ru/1.x/?apikey=" + encodeURIComponent(YGEO_KEY) + "&format=json&lang=ru_RU&results=6&ll=" + near.lng + "," + near.lat + "&span=0.5,0.3&geocode=" + encodeURIComponent(q));
+      if (res.ok) {
+        const j = await res.json();
+        const col = ((j || {}).response || {}).GeoObjectCollection || {};
+        geoSugg = (col.featureMember || []).map(x => {
+          const go = x.GeoObject || {};
+          const md = (go.metaDataProperty || {}).GeocoderMetaData || {};
+          const pos = (go.Point || {}).pos || "";
+          const ll = pos.split(" ");
+          return ll.length === 2 && md.text ? { lat: parseFloat(ll[1]), lng: parseFloat(ll[0]), name: md.text } : null;
+        }).filter(g => g && g.name);
+        yOk = geoSugg.length > 0;
+      }
+    } catch (e) { yOk = false; }
+  }
+  if (!yOk) await nominatimSearch();
+  if ($("geo-sugg")) {
+    $("geo-sugg").innerHTML = geoSugg.length
+      ? geoSugg.map((g, i) => `<div class="sugg-it" onclick="pickGeo(${i})">${esc(g.name)}</div>`).join("")
+      : `<div class="sugg-it">Ничего не найдено</div>`;
+  }
+}
+function pickGeo(i) {
+  const g = geoSugg[i];
+  if (!g || !geoAddrId) return;
+  sb.from("addresses").update({ lat: g.lat, lng: g.lng }).eq("id", geoAddrId).then(async res => {
+    if (res.error) return toast("Ошибка: " + res.error.message);
+    await logEvent(geoAddrId, "Координаты обновлены", g.lat + ", " + g.lng);
+    await refreshAll(); closeModal(); openAddress(geoAddrId); toast("Координаты сохранены");
+  });
+}
+/* Яндекс-карта в окне координат (v4.1): клик/перетаскивание ставит точку */
+let geoMapObj = null, geoPlacemark = null, geoMapsReady = null;
+function loadYMaps() {
+  if (geoMapsReady) return geoMapsReady;
+  if (typeof window === "undefined" || !window.ymaps) {
+    geoMapsReady = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = "https://api-maps.yandex.ru/2.1/?apikey=" + encodeURIComponent(YMAPS_KEY) + "&lang=ru_RU";
+      s.onload = () => window.ymaps.ready(() => resolve());
+      s.onerror = () => reject(new Error("no-load"));
+      document.head.appendChild(s);
+    }).catch(e => { geoMapsReady = null; throw e; });
+  } else geoMapsReady = Promise.resolve();
+  return geoMapsReady;
+}
+async function initGeoMap(addressId) {
+  const box = $("geo-map");
+  if (!box) return;
+  if (geoMapObj) { try { geoMapObj.destroy(); } catch (e) {} geoMapObj = null; geoPlacemark = null; }
+  const a = byId(cache.addresses, addressId);
+  try {
+    await loadYMaps();
+  } catch (e) {
+    box.innerHTML = `<div style="display:flex;height:100%;align-items:center;justify-content:center;color:#8a8f98;font-size:13px;text-align:center;padding:8px">Карта не загрузилась (проверьте интернет) — координаты можно поставить кнопкой «📍 Моё местоположение» или поиском адреса</div>`;
+    return;
+  }
+  const cur = a && a.lat && a.lng ? [a.lat, a.lng] : [54.62, 39.78];
+  geoMapObj = new window.ymaps.Map("geo-map", { center: cur, zoom: a && a.lat && a.lng ? 17 : 12, controls: ["zoomControl", "fullscreenControl"] });
+  geoPlacemark = new window.ymaps.Placemark(cur, { iconContent: "📍" }, { draggable: true, preset: "islands#blueDotIcon" });
+  geoMapObj.geoObjects.add(geoPlacemark);
+  geoPlacemark.events.add("dragend", updGeoFromMap);
+  geoMapObj.events.add("click", e => { geoPlacemark.geometry.setCoordinates(e.get("coords")); updGeoFromMap(); });
+}
+function updGeoFromMap() {
+  if (!geoPlacemark) return;
+  const c = geoPlacemark.geometry.getCoordinates();
+  const lat = Math.round(c[0] * 1000000) / 1000000, lng = Math.round(c[1] * 1000000) / 1000000;
+  if ($("geo-cur")) $("geo-cur").textContent = lat + ", " + lng;
+}
+async function saveGeoMap(addressId) {
+  if (!geoPlacemark) return toast("Карта ещё не загрузилась — попробуйте ещё раз");
+  const c = geoPlacemark.geometry.getCoordinates();
+  const lat = Math.round(c[0] * 1000000) / 1000000, lng = Math.round(c[1] * 1000000) / 1000000;
+  const { error } = await sb.from("addresses").update({ lat, lng }).eq("id", addressId);
+  if (error) return toast("Ошибка: " + error.message);
+  await logEvent(addressId, "Координаты обновлены", lat + ", " + lng);
+  await refreshAll(); closeModal(); openAddress(addressId); toast("Координаты сохранены");
+}
+/* автоматические координаты при создании адреса (если пользователь разрешил доступ) */
+function autoGeo(addressId) {
+  if (typeof navigator === "undefined" || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const lat = Math.round(pos.coords.latitude * 1000000) / 1000000;
+    const lng = Math.round(pos.coords.longitude * 1000000) / 1000000;
+    const { error } = await sb.from("addresses").update({ lat, lng }).eq("id", addressId);
+    if (error) return;
+    if (typeof logEvent === "function") await logEvent(addressId, "Координаты по месту", lat + ", " + lng);
+    if (ui.addr === addressId) { await refreshAll(); openAddress(addressId); }
+    toast("Координаты поставлены автоматически");
+  }, () => {}, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+/* ================= ПОДЪЕЗДЫ И КВАРТИРЫ (v3) ================= */
+
+async function renderAptPane(addressId) {
+  const a = byId(cache.addresses, addressId);
+  const pane = $("apt-pane");
+  if (!a || !pane) return;
+  const [ap, eq] = await Promise.all([
+    sb.from("apartments").select("*").eq("address_id", addressId).order("entrance").order("number"),
+    sb.from("apartment_equipment").select("*").eq("address_id", addressId)
+  ]);
+  cache.apt = ap.data || []; cache.aptEq = eq.data || [];
+  const entr = a.entrances || 0;
+  const byEntr = {};
+  cache.apt.forEach(x => { (byEntr[x.entrance] = byEntr[x.entrance] || []).push(x.number); });
+  let list = "";
+  for (let n = 1; n <= entr; n++) {
+    const nums = (byEntr[n] || []).sort((x, y) => x - y);
+    const rng = nums.length ? "кв. " + nums[0] + "–" + nums[nums.length - 1] + " · квартир: " + nums.length : "диапазон квартир не задан";
+    list += `<div class="ev"><div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+      <div><b>Подъезд ${n}</b><div class="s">${rng}</div></div>
+      <div style="display:flex;gap:6px">
+        ${nums.length ? `<button class="btn secondary small" onclick="openEntr('${addressId}', ${n})">Квартиры</button>` : ""}
+        ${isEditor() ? `<button class="btn secondary small" onclick="setAptRange('${addressId}', ${n})">Диапазон</button>` : ""}
+      </div></div></div>`;
+  }
+  pane.innerHTML = `
+    <div class="section-title">🏠 Подъезды и квартиры</div>
+    ${entr ? list : `<p class="sub">Подъезды не заданы${isEditor() ? " — нажмите «Подъезды» и укажите их количество" : ""}</p>`}
+    <div style="margin-top:8px">
+      ${isEditor() ? `<button class="btn secondary small" onclick="setEntr('${addressId}')">${entr ? "Изменить число подъездов" : "Подъезды"}</button>` : ""}
+      ${cache.apt.length ? `<div class="ae-wrap" style="margin-top:8px"><input id="apt-search" placeholder="🔍 Поиск квартиры по номеру..." oninput="aptSugg()"><div id="apt-sugg" class="sugg"></div></div>` : ""}
+    </div>`;
+}
+
+function openEntr(addressId, n) {
+  const nums = cache.apt.filter(x => x.entrance === n).sort((x, y) => x.number - y.number);
+  openModal(`<h2>Подъезд ${n}</h2>
+    ${nums.length ? nums.map(x => `<div class="list-row" onclick="openApt('${x.id}')"><div><div style="font-weight:600">кв. ${x.number}</div></div><div>›</div></div>`).join("") : `<p class="sub">Квартиры ещё не заданы</p>`}
+    <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Закрыть</button></div>`);
+}
+
+function aptSugg() {
+  const box = $("apt-sugg");
+  if (!box) return;
+  const q = (($("apt-search") || {}).value || "").trim();
+  if (!q) { aptSuggList = []; box.innerHTML = ""; return; }
+  aptSuggList = cache.apt.filter(x => String(x.number).startsWith(q)).slice(0, 12);
+  box.innerHTML = aptSuggList.length
+    ? aptSuggList.map((x, i) => `<div class="sugg-it" onclick="pickApt(${i})">кв. ${x.number} · подъезд ${x.entrance}${(cache.aptEq || []).some(e => e.apartment_id === x.id) ? " · 🔧" : ""}</div>`).join("")
+    : `<div class="sugg-it">Квартира не найдена</div>`;
+}
+function pickApt(i) { const x = aptSuggList[i]; if (x) openApt(x.id); }
+
+function openApt(apartmentId) {
+  const ap = byId(cache.apt, apartmentId);
+  if (!ap) return;
+  const a = byId(cache.addresses, ap.address_id);
+  const eq = (cache.aptEq || []).filter(x => x.apartment_id === apartmentId);
+  openModal(`<h2>Кв. ${ap.number} · подъезд ${ap.entrance}</h2>
+    <p class="sub">${a ? esc(a.title) : ""}</p>
+    ${eq.length ? eq.map(x => `<div class="eq-row"><div>
+      <div style="font-weight:600">${esc(x.category)}${x.model ? " · " + esc(x.model) : ""}</div>
+      ${x.note ? `<div class="s">${esc(x.note)}</div>` : ""}</div>
+      <div style="display:flex;gap:6px">
+        ${isEditor() ? `<button class="btn secondary small" onclick="editAptEq('${x.id}')">✏️</button>` : ""}
+        ${myRole() === "admin" || x.created_by === (me && me.id) ? `<button class="btn secondary small" onclick="delAptEq('${x.id}')">🗑</button>` : ""}
+      </div></div>`).join("") : `<p class="sub">Оборудование в квартире не отмечено</p>`}
+    ${isEditor() ? `<button class="btn" style="width:100%;margin-top:8px" onclick="addAptEquip('${apartmentId}')">+ Оборудование</button>` : ""}
+    <div class="modal-actions"><button class="btn secondary" onclick="closeModal()">Закрыть</button></div>`);
+}
+
+function updAqCat() {
+  const sel = $("aq-cat");
+  if ($("aq-newcat")) $("aq-newcat").style.display = sel && sel.value === "__new" ? "" : "none";
+}
+
+function addAptEquip(apartmentId) {
+  const ap = byId(cache.apt, apartmentId);
+  if (!ap) return;
+  openModal(`<h2>Оборудование в кв. ${ap.number} (подъезд ${ap.entrance})</h2>
+    <label>Категория</label><select id="aq-cat" onchange="updAqCat()">
+      <option value="">— выбрать —</option>${APT_CATS.map(c => `<option>${esc(c)}</option>`).join("")}
+      <option value="__new">— своя категория —</option></select>
+    <input id="aq-newcat" placeholder="Название категории" style="display:none">
+    <label>Модель</label><input id="aq-model" placeholder="Например: CD-2500">
+    <label>Примечание (необязательно)</label><input id="aq-note" value="">
+    <div class="modal-actions">
+      <button class="btn" id="aq-save">Добавить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
-  $("r-save").onclick = async () => {
-    const dest = $("r-dest").value;
-    await sb.from("placements").update({ removed_at: new Date().toISOString() }).eq("id", pid);
-    await sb.from("equipment").update({ status: dest }).eq("id", p.equipment_id);
-    await logEvent(p.address_id, p.equipment_id, "Снято оборудование", nm + " → " + ({ stock: "на склад", repair: "в ремонт", retired: "списано", client: "оставлено заказчику" }[dest]));
-    await refreshAll(); closeModal(); openAddress(ui.addr); toast("Снято");
+  updAqCat();
+  $("aq-save").onclick = async () => {
+    let cat = $("aq-cat").value;
+    if (cat === "__new") { cat = $("aq-newcat").value.trim(); if (!cat) return toast("Укажите название категории"); }
+    if (!cat) return toast("Выберите категорию");
+    const model = $("aq-model").value.trim();
+    const row = { address_id: ap.address_id, apartment_id: apartmentId, category: cat, model, note: $("aq-note").value.trim(), created_by: me.id };
+    const { error } = await sb.from("apartment_equipment").insert(row);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(ap.address_id, "Оборудование квартиры", `кв. ${ap.number} (подъезд ${ap.entrance}): ${cat}${model ? " " + model : ""}`);
+    await refreshAll(); await renderAptPane(ap.address_id); closeModal(); openApt(apartmentId); toast("Добавлено");
   };
 }
 
-/* ================= МОДЕЛИ ================= */
-function renderModels(c) {
-  const cats = Object.entries(CATS);
+function editAptEq(id) {
+  const x = byId(cache.aptEq, id);
+  if (!x) return;
+  const ap = byId(cache.apt, x.apartment_id);
+  const isNew = x.category && !APT_CATS.includes(x.category);
+  openModal(`<h2>Оборудование в кв. ${ap ? ap.number : ""} (подъезд ${ap ? ap.entrance : ""})</h2>
+    <label>Категория</label><select id="aq-cat" onchange="updAqCat()">
+      <option value="">— выбрать —</option>${APT_CATS.map(c => `<option ${x.category === c ? "selected" : ""}>${esc(c)}</option>`).join("")}
+      <option value="__new" ${isNew ? "selected" : ""}>— своя категория —</option></select>
+    <input id="aq-newcat" placeholder="Название категории" style="display:none" value="${isNew ? esc(x.category) : ""}">
+    <label>Модель</label><input id="aq-model" value="${esc(x.model || "")}">
+    <label>Примечание</label><input id="aq-note" value="${esc(x.note || "")}">
+    <div class="modal-actions">
+      <button class="btn" id="aq-save">Сохранить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  updAqCat();
+  $("aq-save").onclick = async () => {
+    let cat = $("aq-cat").value;
+    if (cat === "__new") { cat = $("aq-newcat").value.trim(); if (!cat) return toast("Укажите название категории"); }
+    if (!cat) return toast("Выберите категорию");
+    const model = $("aq-model").value.trim();
+    const { error } = await sb.from("apartment_equipment").update({ category: cat, model, note: $("aq-note").value.trim() }).eq("id", id);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(x.address_id, "Изменено оборудование", `кв. ${ap ? ap.number : "?"} (подъезд ${ap ? ap.entrance : "?"}): ${cat}${model ? " " + model : ""}`);
+    await refreshAll(); await renderAptPane(x.address_id); closeModal();
+    if (ap) openApt(ap.id);
+    toast("Сохранено");
+  };
+}
+
+async function delAptEq(id) {
+  const x = byId(cache.aptEq, id);
+  if (!x) return;
+  if (!confirm("Удалить это оборудование?")) return;
+  const { error } = await sb.from("apartment_equipment").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  const ap = byId(cache.apt, x.apartment_id);
+  await logEvent(x.address_id, "Удалено оборудование", `кв. ${ap ? ap.number : "?"}: ${x.category}${x.model ? " " + x.model : ""}`);
+  await refreshAll(); await renderAptPane(x.address_id);
+  if (ap) openApt(ap.id);
+  toast("Удалено");
+}
+
+function setEntr(addressId) {
+  const a = byId(cache.addresses, addressId);
+  openModal(`<h2>Подъезды</h2>
+    <label>Количество подъездов</label><input id="en-num" type="number" min="0" max="20" inputmode="numeric" value="${a && a.entrances ? a.entrances : ""}">
+    <p class="sub">После сохранения для каждого подъезда задайте диапазон квартир</p>
+    <div class="modal-actions">
+      <button class="btn" id="en-save">Сохранить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("en-save").onclick = async () => {
+    const n = parseInt($("en-num").value, 10) || 0;
+    if (n < 0 || n > 20) return toast("От 0 до 20 подъездов");
+    const { error } = await sb.from("addresses").update({ entrances: n }).eq("id", addressId);
+    if (error) return toast("Ошибка: " + error.message);
+    await logEvent(addressId, "Изменён адрес", "подъездов: " + n);
+    await refreshAll(); await renderAptPane(addressId); toast("Сохранено");
+  };
+}
+
+function setAptRange(addressId, entrance) {
+  const aps = cache.apt.filter(x => x.entrance === entrance);
+  const nums = aps.map(x => x.number).sort((x, y) => x - y);
+  openModal(`<h2>Подъезд ${entrance} — квартиры</h2>
+    <p class="sub">Укажите номера квартир этого подъезда — будет создан список квартир</p>
+    <label>С квартиры №</label><input id="ar-from" type="number" min="1" inputmode="numeric" value="${nums.length ? nums[0] : ""}">
+    <label>По квартиру №</label><input id="ar-to" type="number" min="1" inputmode="numeric" value="${nums.length ? nums[nums.length - 1] : ""}">
+    <div class="modal-actions">
+      <button class="btn" id="ar-save">Применить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("ar-save").onclick = async () => {
+    const f = parseInt($("ar-from").value, 10), t = parseInt($("ar-to").value, 10);
+    if (!(f >= 1 && t >= f)) return toast("Укажите диапазон: «с» не больше «по»");
+    const toDel = aps.filter(x => x.number < f || x.number > t);
+    const busy = toDel.filter(x => (cache.aptEq || []).some(e => e.apartment_id === x.id));
+    const rows = [];
+    for (let n = f; n <= t; n++) if (!aps.some(x => x.number === n)) rows.push({ address_id: addressId, entrance, number: n, created_by: me.id });
+    if (rows.length) {
+      const { error } = await sb.from("apartments").insert(rows);
+      if (error) return toast("Ошибка: " + error.message);
+    }
+    for (const x of toDel) {
+      if ((cache.aptEq || []).some(e => e.apartment_id === x.id)) continue;
+      await sb.from("apartments").delete().eq("id", x.id);
+    }
+    await logEvent(addressId, "Квартиры подъезда", `подъезд ${entrance}: кв. ${f}–${t}`);
+    await refreshAll(); await renderAptPane(addressId);
+    closeModal();
+    toast(busy.length ? `Готово; ${busy.length} кв. вне диапазона остались — в них есть оборудование` : "Готово");
+  };
+}
+
+/* ================= ПОИСК ПОЗИЦИИ КАТАЛОГА (v3) ================= */
+
+function aeSuggest() {
+  const box = $("ae-sugg");
+  if (!box) return;
+  const q = (($("ae-item-name") || {}).value || "").toLowerCase().trim();
+  if (!q) { box.innerHTML = ""; return; }
+  const items = cache.models.filter(m => m.name.toLowerCase().includes(q)).slice(0, 12);
+  box.innerHTML = items.length
+    ? items.map(m => `<div class="sugg-it" onclick="pickAeItem('${m.id}')">${esc(m.name)} <span class="sub">· ${esc(catLabel(m.category))}</span></div>`).join("")
+    : `<div class="sugg-it">В каталоге нет такого — добавьте «+ Новая позиция»</div>`;
+}
+function pickAeItem(id) {
+  aeSelId = id;
+  const m = byId(cache.models, id);
+  if (m) {
+    if ($("ae-item-name")) $("ae-item-name").value = m.name;
+    if ($("ae-unit-hint")) $("ae-unit-hint").textContent = m.unit;
+  }
+  if ($("ae-sugg")) $("ae-sugg").innerHTML = "";
+}
+
+/* ================= ОТЧЁТ ================= */
+function renderReport(c) {
+  const ad = cache.addresses;
+  const cnt = s => ad.filter(a => a.status === s).length;
+  let totItems = 0, totMeters = 0;
+  cache.addrEquip.forEach(x => {
+    const it = byId(cache.models, x.item_id);
+    const q = Number(x.quantity) || 0;
+    if (it && it.unit === "м") totMeters += q; else totItems += q;
+  });
+  const chkAll = cache.addrChecks.length, chkDone = cache.addrChecks.filter(x => x.done).length;
+  const attention = ad.filter(a => a.status === "attention");
   c.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
-      <h1 style="flex:1">Модели</h1>
-      ${myRole() === "admin" ? `<button class="btn small" onclick="editModel(null)">+ Модель</button>` : ""}
+      <h1 style="flex:1">Отчёт</h1>
+      ${isEditor() ? `<button class="btn secondary small" onclick="exportCsv()">⬇ Экспорт</button>` : ""}
     </div>
-    ${cats.map(([ck, cn]) => {
-      const ms = cache.models.filter(m => m.category === ck);
-      if (!ms.length) return "";
-      return `<div class="section-title">${cn} (${ms.length})</div>` +
-        ms.map(m => `<div class="list-row" onclick="editModel('${m.id}')">
-          <div><div style="font-weight:600">${esc([m.vendor, m.model].filter(Boolean).join(" "))}</div>
-          <div class="s">${m.specs ? esc(m.specs) : ""}</div></div><div>›</div></div>`).join("");
-    }).join("")}`;
+    <div class="stat-grid">
+      <div class="stat"><div class="n">${ad.length}</div><div class="s">адресов</div></div>
+      <div class="stat"><div class="n">${cnt("in_progress")}</div><div class="s">в работе</div></div>
+      <div class="stat"><div class="n">${cnt("done")}</div><div class="s">завершено</div></div>
+      <div class="stat"><div class="n">${cnt("attention")}</div><div class="s">внимание</div></div>
+    </div>
+    <div class="pane">
+      <div class="section-title">🔧 Оборудование по объектам</div>
+      <p class="sub">Записей: ${cache.addrEquip.length} · суммарно: ${fmtQty(totItems, "шт")} · метраж: ${fmtQty(totMeters, "м")}</p>
+    </div>
+    <div class="pane">
+      <div class="section-title">✅ Чек-листы</div>
+      <p class="sub">Выполнено ${chkDone} из ${chkAll} пунктов${chkAll ? " — " + Math.round(100 * chkDone / chkAll) + "%" : ""}</p>
+    </div>
+    <div class="pane">
+      <div class="section-title">⚠️ Требуют внимания (${attention.length})</div>
+      ${attention.length ? attention.map(a => `<div class="list-row" onclick="openAddress('${a.id}')">
+        <div><div style="font-weight:600">${esc(a.title)}</div></div><div>›</div></div>`).join("")
+        : `<p class="sub">Нет объектов с пометкой «Требует внимания»</p>`}
+    </div>`;
 }
 
-function editModel(id) {
-  if (myRole() !== "admin") return toast("Модели меняет администратор");
+/* ================= КАТАЛОГ ОБОРУДОВАНИЯ ================= */
+function renderCatalog(c) {
+  const canEdit = isEditor();
+  c.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
+      <h1 style="flex:1">Оборудование</h1>
+      ${canEdit ? `<button class="btn small" onclick="editCatalogItem(null)">+ Позиция</button><button class="btn secondary small" onclick="importDialog()">⬆ Импорт</button>` : ""}
+    </div>
+    <p class="sub" style="margin:0 0 8px">Каталог того, чем пользуется бригада. Позиции добавляются на адреса с количеством.</p>
+    ${catGroups().map(([ck, cn]) => {
+      const items = cache.models.filter(m => m.category === ck);
+      if (!items.length) return "";
+      return `<div class="section-title">${esc(cn)} (${items.length})</div>` +
+        items.map(m => `<div class="list-row" onclick="editCatalogItem('${m.id}')">
+          <div><div style="font-weight:600">${esc(m.name)}</div>
+          <div class="s">${esc(m.unit)}${m.note ? " · " + esc(m.note) : ""}</div></div>
+          ${canEdit ? `<div style="display:flex;gap:4px"><button class="icon-btn" title="Удалить позицию" onclick="event.stopPropagation();delCatalogItem('${m.id}')">🗑</button></div><div>›</div>` : "<div>›</div>"}</div>`).join("");
+    }).join("") || `<div class="empty">Каталог пуст.<br>Добавьте первую позицию: «+ Позиция»</div>`}
+    <div class="section-title" style="margin-top:14px">🧾 Шаблоны чек-листов</div>
+    ${cache.checkTpl.length ? cache.checkTpl.map(t => {
+      const n = cache.checkTplItems.filter(i => i.template_id === t.id).length;
+      return `<div class="list-row" onclick="${isEditor() ? `editCheckTemplate('${t.id}')` : ""}">
+        <div><div style="font-weight:600">${esc(t.title)}</div><div class="s">пунктов: ${n}</div></div><div>›</div></div>`;
+    }).join("") : `<p class="sub">Шаблонов пока нет${isEditor() ? " — создайте первый" : ""}</p>`}
+    ${isEditor() ? `<button class="btn secondary small" style="margin-top:6px" onclick="editCheckTemplate(null)">+ Шаблон</button>` : ""}`;
+}
+
+function editCatalogItem(id, backToAddress) {
+  if (!isEditor()) return toast("Каталог ведут администратор и редакторы");
   const m = id ? byId(cache.models, id) : null;
-  openModal(`<h2>${m ? "Модель" : "Новая модель"}</h2>
+  openModal(`<h2>${m ? "Позиция каталога" : "Новая позиция"}</h2>
     <label>Категория</label><select id="m-cat">
-      ${Object.entries(CATS).map(([k, v]) => `<option value="${k}" ${m && m.category === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-    <label>Производитель</label><input id="m-vendor" value="${esc(m ? m.vendor : "")}">
-    <label>Модель</label><input id="m-model" value="${esc(m ? m.model : "")}">
-    <label>Характеристики</label><input id="m-specs" value="${esc(m ? m.specs : "")}" placeholder="POE, разрешение, тип линии...">
+      ${catGroups().map(([k, v]) => `<option value="${esc(k)}" ${m && m.category === k ? "selected" : ""}>${esc(v)}</option>`).join("")}
+      <option value="__new">— своя категория —</option></select>
+    <input id="m-newcat" placeholder="Название категории, например: Труба ПНД" style="display:none">
+    <label>Название</label><input id="m-name" value="${esc(m ? m.name : "")}" placeholder="Камера HD, 2 Мп">
+    <label>Единица измерения</label><select id="m-unit">
+      ${UNITS.map(u => `<option value="${u}" ${m && m.unit === u ? "selected" : ""}>${u}</option>`).join("")}</select>
     <label>Примечание / инструкция</label><textarea id="m-note">${esc(m ? m.note : "")}</textarea>
     <div class="modal-actions">
       <button class="btn" id="m-save">Сохранить</button>
       <button class="btn secondary" onclick="closeModal()">Отмена</button>
     </div>`);
+  $("m-cat").onchange = updCatInput;
   $("m-save").onclick = async () => {
-    const row = { category: $("m-cat").value, vendor: $("m-vendor").value.trim(),
-      model: $("m-model").value.trim(), specs: $("m-specs").value.trim(), note: $("m-note").value.trim() };
-    if (!row.model) return toast("Укажите модель");
-    const err = m ? (await sb.from("equipment_models").update(row).eq("id", m.id)).error
-      : (await sb.from("equipment_models").insert(row)).error;
+    let cat = $("m-cat").value;
+    if (cat === "__new") {
+      const nc = ($("m-newcat").value || "").trim();
+      if (!nc) return toast("Укажите название категории");
+      cat = Object.keys(CATS).find(k => CATS[k] === nc) || nc;
+    }
+    const row = { category: cat, name: $("m-name").value.trim(),
+      unit: $("m-unit").value, note: $("m-note").value.trim() };
+    if (!row.name) return toast("Укажите название");
+    let err, newId;
+    if (m) { err = (await sb.from("equipment_catalog").update(row).eq("id", m.id)).error; }
+    else {
+      const r = await sb.from("equipment_catalog").insert(row).select().single();
+      err = r.error; newId = r.data && r.data.id;
+    }
     if (err) return toast("Ошибка: " + err.message);
-    await refreshAll(); closeModal(); showTab("models", true); toast("Сохранено");
+    await refreshAll(); closeModal();
+    if (backToAddress && newId) { addAddrEquip(backToAddress, newId); return; }
+    showTab("catalog", true); toast("Сохранено");
   };
 }
 
@@ -729,7 +1934,23 @@ function renderTeam(c) {
     <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
       <h1 style="flex:1">Команда</h1>
     </div>
-    ${isAdmin ? `<button class="btn" onclick="newInvite()">🎲 Сгенерировать код приглашения</button>` : ""}
+    ${isAdmin ? `
+    <div class="pane">
+      <div class="section-title">🔗 Приглашения по ссылке</div>
+      <p class="sub" style="margin:0 0 8px">Для каждого коллеги — своя ссылка с личным токеном. Отправьте её кнопкой «Поделиться».</p>
+      ${(cache.invites || []).filter(x => !x.used_by).map(x => {
+        const b = byId(cache.brigades, x.brigade_id);
+        return `<div class="list-row">
+          <div><div style="font-weight:600">${ROLES[x.role] || x.role}${b ? " · " + esc(b.name) : ""}</div>
+          <div class="s">создано ${fmtDT(x.created_at)}${x.note ? " · " + esc(x.note) : ""}</div></div>
+          <div style="display:flex;gap:4px">
+            <button class="btn small" onclick="shareInvite('${x.token}', '${x.role}')">📤</button>
+            <button class="icon-btn" onclick="delInvite('${x.id}')">🗑</button>
+          </div></div>`;
+      }).join("") || `<p class="sub">Активных ссылок нет</p>`}
+      <button class="btn small" style="margin-top:8px" onclick="newInviteLink()">+ Ссылка для коллеги</button>
+    </div>
+    <button class="btn secondary" onclick="newInvite()">🎲 Сгенерировать код приглашения</button>` : ""}
     <div class="pane">
       <div class="section-title">👥 Сотрудники (${cache.profiles.length})</div>
       ${cache.profiles.map(p => {
@@ -798,23 +2019,338 @@ function editBrigade(id) {
   };
 }
 
-
-window.addEventListener("error", ev => showErrorBanner((ev.error && ev.error.message) || ev.message || "Ошибка скрипта"));
-window.addEventListener("unhandledrejection", ev => showErrorBanner(String(ev.reason && (ev.reason.message || ev.reason) || "Ошибка")));
-if (!sb) {
-  showErrorBanner("Библиотека подключения не загрузилась");
-} else {
-  sb.auth.getSession().then(async ({ data: { session } }) => {
-    if (session) await startApp(); else renderAuth();
-  }).catch(err => {
-    renderAuth();
-    showErrorBanner("Связь с базой: " + (err && err.message || err));
-  });
-  sb.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") location.reload();
-  });
+/* ================= ИМПОРТ ИЗ PDF / WORD ================= */
+function importDialog() {
+  if (!isEditor()) return toast("Каталог ведут администратор и редакторы");
+  const addrOpts = `<option value="">Только в каталог</option>` + cache.addresses.map(a => `<option value="${a.id}">${esc(a.title)}</option>`).join("");
+  openModal(`<h2>⬆ Импорт оборудования</h2>
+    <p class="sub">Загрузите файл Word (.docx), PDF или текст (.txt/.csv) со списком оборудования — по позиции в строке. Можно указать количество в конце строки (например «Кабель UTP 150 м»).</p>
+    <label>Куда добавить</label><select id="im-addr">${addrOpts}</select>
+    <label>Категория для новых позиций</label><select id="im-cat">${catGroups().map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("")}</select>
+    <label>Файл</label><input id="im-file" type="file" accept=".pdf,.docx,.doc,.txt,.csv">
+    <div id="im-status" class="sub"></div>
+    <div id="im-preview"></div>
+    <div class="modal-actions">
+      <button class="btn" id="im-apply" style="display:none">Добавить отмеченные</button>
+      <button class="btn secondary" onclick="closeModal()">Закрыть</button>
+    </div>`);
+  $("im-file").addEventListener("change", onImportFile);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+async function onImportFile() {
+  const f = ($("im-file").files || [])[0];
+  if (!f) return;
+  $("im-status").textContent = "Читаю файл…";
+  try {
+    let text = "";
+    const name = (f.name || "").toLowerCase();
+    if (name.endsWith(".pdf")) text = await extractPdfText(f);
+    else if (name.endsWith(".docx")) text = await extractDocxText(f);
+    else if (name.endsWith(".doc")) return ($("im-status").textContent = "Старый формат .doc не читается — пересохраните в .docx");
+    else text = await f.text();
+    if (!text || !text.trim()) return ($("im-status").textContent = "Текст не найден — возможно, PDF без текстового слоя (скан) — такой не читается");
+    importPreview(text);
+  } catch (e) {
+    $("im-status").textContent = "Не удалось прочитать файл: " + (e && e.message || e);
+  }
+}
+async function extractPdfText(f) {
+  if (!window.pdfjsLib) {
+    const base = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
+    await new Promise((res, rej) => {
+      const s = document.createElement("script");
+      s.src = base + "pdf.min.js";
+      s.onload = res;
+      s.onerror = () => rej(new Error("не удалось загрузить модуль PDF (проверьте интернет) — Word (.docx) и текст работают без него"));
+      document.head.appendChild(s);
+    });
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = base + "pdf.worker.min.js";
+  }
+  const buf = await f.arrayBuffer();
+  const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+  let out = "";
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const tc = await page.getTextContent();
+    let lastY = null;
+    for (const it of tc.items) {
+      const y = it.transform ? it.transform[5] : 0;
+      if (lastY != null && Math.abs(y - lastY) > 2) out += "\n";
+      out += it.str + (it.hasEOL ? "\n" : " ");
+      lastY = y;
+    }
+    out += "\n";
+  }
+  return out;
+}
+async function extractDocxText(f) {
+  const buf = new Uint8Array(await f.arrayBuffer());
+  const xml = await readZipEntry(buf, "word/document.xml");
+  return xml.replace(/<\/w:p>/g, "\n").replace(/<w:tab[^>]*\/>/g, "\t")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+async function readZipEntry(buf, name) {
+  let i = buf.length - 22;
+  for (; i >= 0; i--) if (buf[i] === 0x50 && buf[i + 1] === 0x4b && buf[i + 2] === 0x05 && buf[i + 3] === 0x06) break;
+  if (i < 0) throw new Error("это не ZIP-архив");
+  const entries = buf[i + 10] | (buf[i + 11] << 8);
+  let p = (buf[i + 16] | (buf[i + 17] << 8) | (buf[i + 18] << 16) | (buf[i + 19] << 24)) >>> 0;
+  for (let n = 0; n < entries; n++) {
+    if (buf[p] !== 0x50 || buf[p + 1] !== 0x4b || buf[p + 2] !== 0x01 || buf[p + 3] !== 0x02) break;
+    const method = buf[p + 10] | (buf[p + 11] << 8);
+    const csize = (buf[p + 20] | (buf[p + 21] << 8) | (buf[p + 22] << 16) | (buf[p + 23] << 24)) >>> 0;
+    const nlen = buf[p + 28] | (buf[p + 29] << 8);
+    const elen = buf[p + 30] | (buf[p + 31] << 8);
+    const clen = buf[p + 32] | (buf[p + 33] << 8);
+    const lho = (buf[p + 42] | (buf[p + 43] << 8) | (buf[p + 44] << 16) | (buf[p + 45] << 24)) >>> 0;
+    const fname = new TextDecoder().decode(buf.slice(p + 46, p + 46 + nlen));
+    if (fname === name) {
+      const lnlen = buf[lho + 26] | (buf[lho + 27] << 8);
+      const lelen = buf[lho + 28] | (buf[lho + 29] << 8);
+      const start = lho + 30 + lnlen + lelen;
+      const comp = buf.slice(start, start + csize);
+      if (method === 0) return new TextDecoder("utf-8").decode(comp);
+      if (method !== 8) throw new Error("неизвестный метод сжатия");
+      if (typeof DecompressionStream === "undefined") throw new Error("браузер не поддерживает распаковку — обновите браузер");
+      const ds = new DecompressionStream("deflate-raw");
+      const resp = new Response(new Blob([comp]).stream().pipeThrough(ds));
+      return new TextDecoder("utf-8").decode(await resp.arrayBuffer());
+    }
+    p += 46 + nlen + elen + clen;
+  }
+  throw new Error("в файле не найден текст документа");
+}
+function parseEquipmentLines(text) {
+  const rows = [];
+  for (let line of text.split(/\r?\n/)) {
+    let s = line.replace(/\s+/g, " ").trim();
+    if (s.length < 3) continue;
+    if (/^(п\/п|№|итого|всего|наименование|спецификаци|смета|лист)/i.test(s)) continue;
+    let qty = 1, unit = "шт";
+    const m = s.match(/[-—:]*\s*(\d+(?:[.,]\d+)?)\s*(шт|м|метр\S*)?\s*[.)]*$/i);
+    if (m) {
+      qty = parseFloat(m[1].replace(",", "."));
+      unit = (m[2] || "").toLowerCase().indexOf("м") === 0 ? "м" : "шт";
+      s = s.slice(0, m.index).trim().replace(/[-—:]+$/, "").trim();
+    }
+    if (s.length < 3) continue;
+    if (rows.length >= 200) break;
+    rows.push({ name: s, qty: qty > 0 ? qty : 1, unit });
+  }
+  return rows;
+}
+function importPreview(text) {
+  importRows = parseEquipmentLines(text);
+  $("im-status").textContent = importRows.length ? `Найдено позиций: ${importRows.length}. Проверьте список и нажмите «Добавить отмеченные».` : "Строки не распознаны — файл пуст или таблица нечитаема";
+  if (!importRows.length) { $("im-apply").style.display = "none"; return; }
+  $("im-apply").style.display = "";
+  $("im-preview").innerHTML = importRows.map((r, i) => `
+    <div class="list-row">
+      <div style="display:flex;align-items:center;gap:8px;flex:1">
+        <input type="checkbox" id="im-chk-${i}" checked>
+        <div><div style="font-weight:600">${esc(r.name)}</div></div>
+      </div>
+      <div class="s">${fmtQty(r.qty, r.unit)}</div>
+    </div>`).join("");
+}
+async function importApply() {
+  const cat = $("im-cat").value, addr = $("im-addr").value;
+  const picked = importRows.map((r, i) => [r, ($("im-chk-" + i) || {}).checked]).filter(x => x[1]).map(x => x[0]);
+  if (!picked.length) return toast("Отметьте хотя бы одну позицию");
+  const map = new Map(cache.models.map(m => [m.name.trim().toLowerCase(), m]));
+  let added = 0, linked = 0;
+  for (const r of picked) {
+    let id = (map.get(r.name.toLowerCase()) || {}).id;
+    if (!id) {
+      const res = await sb.from("equipment_catalog").insert({ name: r.name, category: cat, unit: r.unit, note: "" }).select("id").single();
+      if (res.error) return toast("Ошибка: " + res.error.message);
+      id = res.data.id; map.set(r.name.toLowerCase(), { id });
+      added++;
+    }
+    if (addr) {
+      const { error } = await sb.from("address_equipment").insert({ address_id: addr, item_id: id, quantity: r.qty, place: "", is_client: false, note: "", created_by: me.id });
+      if (error) return toast("Ошибка: " + error.message);
+      linked++;
+    }
+  }
+  await refreshAll();
+  await logEvent(addr || null, "Импорт оборудования", `Из файла: +${added} в каталог, ${linked} на объект`);
+  closeModal();
+  toast(`Готово: в каталог ${added ? "+ " + added : "без изменений"}${addr ? ", на объект " + linked : ""}`);
+  if (addr) await openAddress(addr); else showTab("catalog", true);
+}
 
+/* ================= УДАЛЕНИЕ ПОЗИЦИИ КАТАЛОГА ================= */
+async function delCatalogItem(id) {
+  if (!isEditor()) return toast("Каталог ведут администратор и редакторы");
+  const m = byId(cache.models, id);
+  if (!m) return;
+  const used = cache.addrEquip.filter(r => r.item_id === id);
+  if (used.length) {
+    const n = new Set(used.map(r => r.address_id)).size;
+    return toast(`Позиция используется на ${n} объект${n === 1 ? "е" : "ах"} — сначала уберите её с объектов`);
+  }
+  if (!confirm(`Удалить позицию «${m.name}» из каталога?`)) return;
+  const { error } = await sb.from("equipment_catalog").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll();
+  await logEvent(null, "Каталог", `Удалена позиция «${m.name}»`);
+  showTab("catalog", true);
+  toast("Позиция удалена");
+}
+
+/* ================= ПРИГЛАШЕНИЯ ПО ССЫЛКЕ ================= */
+async function newInviteLink() {
+  if (myRole() !== "admin") return toast("Приглашения создаёт администратор");
+  const roleOpts = Object.entries(ROLES).filter(([k]) => k !== "none").map(([k, v]) => `<option value="${k}" ${k === "editor" ? "selected" : ""}>${v}</option>`).join("");
+  const brigOpts = `<option value="">Без бригады</option>` + cache.brigades.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
+  openModal(`<h2>🔗 Ссылка для коллеги</h2>
+    <p class="sub">Для каждого приглашения создаётся свой токен — по ссылке человек получит выбранную роль.</p>
+    <label>Роль</label><select id="iv-role">${roleOpts}</select>
+    <label>Бригада</label><select id="iv-brig">${brigOpts}</select>
+    <label>Примечание (кому)</label><input id="iv-note" placeholder="Например: Серёга, подъезды">
+    <div class="modal-actions">
+      <button class="btn" id="iv-create">Создать ссылку</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("iv-create").onclick = async () => {
+    const role = $("iv-role").value;
+    const { data: token, error } = await sb.rpc("create_invite", {
+      p_role: role, p_brigade_id: $("iv-brig").value || null, p_note: $("iv-note").value.trim()
+    });
+    if (error) return toast("Ошибка: " + error.message);
+    await refreshAll();
+    closeModal();
+    shareInvite(token, role);
+  };
+}
+function inviteUrl(token) {
+  return location.origin + location.pathname + "#join=" + token;
+}
+function shareInvite(token, role) {
+  const url = inviteUrl(token);
+  const text = "Приглашение в РДК: роль " + (ROLES[role] || role) + ". Открой ссылку и зарегистрируйся.";
+  if (navigator.share) {
+    navigator.share({ title: "Приглашение в РДК", text, url }).catch(() => {});
+    return;
+  }
+  openModal(`<h2>📤 Поделиться приглашением</h2>
+    <p class="sub" style="word-break:break-all">${esc(url)}</p>
+    <div style="display:grid;gap:8px">
+      <a class="btn" href="https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}" target="_blank">Telegram</a>
+      <a class="btn" href="https://wa.me/?text=${encodeURIComponent(text + " " + url)}" target="_blank">WhatsApp</a>
+      <button class="btn secondary" onclick="copyInvite('${esc(url)}')">Скопировать ссылку</button>
+      <button class="btn secondary" onclick="closeModal()">Закрыть</button>
+    </div>`);
+}
+function copyInvite(url) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => toast("Ссылка скопирована")).catch(() => toast("Не удалось скопировать — выделите ссылку вручную"));
+  } else {
+    const ta = document.createElement("textarea");
+    ta.value = url; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); toast("Ссылка скопирована"); } catch (e) { toast("Не удалось скопировать"); }
+    ta.remove();
+  }
+}
+async function delInvite(id) {
+  if (myRole() !== "admin") return toast("Только администратор");
+  const { error } = await sb.from("invites").delete().eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); showTab("team", true); toast("Ссылка удалена");
+}
+
+/* ================= КАБИНЕТ ================= */
+function renderCabinet(c) {
+  const isAdmin = myRole() === "admin";
+  const p = byId(cache.profiles, me.id) || {};
+  const myAddr = cache.addresses.filter(a => a.created_by === me.id).length;
+  const myEq = cache.addrEquip.filter(r => r.created_by === me.id).length;
+  const myCk = cache.addrChecks.filter(r => r.done_by === me.id).length;
+  c.innerHTML = `
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 0 4px">
+      <h1 style="flex:1">👤 Кабинет</h1>
+    </div>
+    <div class="pane">
+      <div class="section-title">Мои данные</div>
+      <p class="sub" style="margin:0 0 8px">${esc(me.email || "")} · ${ROLES[p.role || "editor"]}</p>
+      <p class="sub" style="margin:0 0 4px">Версия приложения: v${typeof APP_VERSION !== "undefined" ? APP_VERSION : "?"}</p>
+      <label>Имя</label><input id="cb-name" value="${esc(p.full_name || "")}">
+      <label>Телефон</label><input id="cb-phone" value="${esc(p.phone || "")}" placeholder="+7 900 000-00-00">
+      <label>Должность</label><input id="cb-position" value="${esc(p.position_title || "")}" placeholder="Монтажник, бригадир…">
+      <button class="btn small" style="margin-top:8px" onclick="saveCabinetProfile()">Сохранить данные</button>
+      <button class="btn secondary small" style="margin-top:8px" onclick="changePassword()">Сменить пароль</button>
+      <button class="btn secondary small" style="margin-top:8px" onclick="doLogout()">Выйти</button>
+    </div>
+    <div class="pane">
+      <div class="section-title">📈 Моя статистика</div>
+      <div class="list-row"><div>Объектов создано</div><div class="badge">${myAddr}</div></div>
+      <div class="list-row"><div>Позиций оборудования отмечено</div><div class="badge">${myEq}</div></div>
+      <div class="list-row"><div>Пунктов чек-листов закрыто</div><div class="badge">${myCk}</div></div>
+    </div>
+    ${isAdmin ? `<div class="pane">
+      <div class="section-title">🛠 Пользователи</div>
+      ${cache.profiles.map(u => `<div class="list-row">
+        <div><div style="font-weight:600">${esc(u.full_name || "—")}</div>
+        <div class="s">${ROLES[u.role] || ""}${u.phone ? " · " + esc(u.phone) : ""}</div></div>
+        <div style="display:flex;gap:4px">
+          <button class="btn small" onclick="editProfile('${u.id}')">Роль</button>
+          <button class="btn secondary small" onclick="toggleUserRole('${u.id}')">${u.role === "none" ? "Включить" : "Отключить"}</button>
+        </div></div>`).join("")}
+    </div>` : ""}
+    ${isAdmin ? `<div class="pane">
+      <div class="section-title">📊 Сводка по команде</div>
+      <div class="list-row"><div>Сотрудников</div><div class="badge">${cache.profiles.filter(u => u.role !== "none").length}</div></div>
+      <div class="list-row"><div>Объектов всего</div><div class="badge">${cache.addresses.length}</div></div>
+      <div class="list-row"><div>В работе</div><div class="badge">${cache.addresses.filter(a => a.status === "in_progress").length}</div></div>
+      <div class="list-row"><div>Завершено</div><div class="badge">${cache.addresses.filter(a => a.status === "done").length}</div></div>
+      <div class="list-row"><div>Позиций в каталоге</div><div class="badge">${cache.models.length}</div></div>
+      <div class="list-row"><div>Записей оборудования на объектах</div><div class="badge">${cache.addrEquip.length}</div></div>
+    </div>` : ""}`;
+}
+async function saveCabinetProfile() {
+  const name = $("cb-name").value.trim();
+  if (!name) return toast("Введите имя");
+  const { error } = await sb.from("profiles").update({
+    full_name: name, phone: $("cb-phone").value.trim(), position_title: $("cb-position").value.trim()
+  }).eq("id", me.id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); renderTop(); toast("Сохранено");
+}
+async function changePassword() {
+  openModal(`<h2>Смена пароля</h2>
+    <label>Новый пароль (от 6 символов)</label><input id="pw-new" type="password">
+    <div class="modal-actions">
+      <button class="btn" id="pw-save">Сменить</button>
+      <button class="btn secondary" onclick="closeModal()">Отмена</button>
+    </div>`);
+  $("pw-save").onclick = async () => {
+    const pw = $("pw-new").value;
+    if (pw.length < 6) return toast("Пароль от 6 символов");
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) return toast("Ошибка: " + error.message);
+    closeModal(); toast("Пароль изменён");
+  };
+}
+async function toggleUserRole(id) {
+  if (myRole() !== "admin") return toast("Только администратор");
+  const p = byId(cache.profiles, id);
+  if (!p) return;
+  if (p.id === me.id) return toast("Нельзя отключить самого себя");
+  const newRole = p.role === "none" ? "editor" : "none";
+  const { error } = await sb.from("profiles").update({ role: newRole }).eq("id", id);
+  if (error) return toast("Ошибка: " + error.message);
+  await refreshAll(); renderCabinet($("content")); toast("Сохранено");
+}
+
+/* автозапуск: при активной сессии приложение открывается сразу, без повторного входа */
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => { startApp(); });
+} else {
+  startApp();
+}
+if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("./sw.js"); } catch (e) {} }
+
+</script>
 </script>
 </html>

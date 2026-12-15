@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+<link rel="preconnect" href="https://ebxpzuvjuncnwvwpaotf.supabase.co">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>РДК</title>
@@ -201,7 +202,7 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 const SB_URL = "https://ebxpzuvjuncnwvwpaotf.supabase.co";
 const SB_KEY = "sb_publishable_amRV8xh2giu3pLFN6DBumw_3DFLEKcJ";
 /* версия сборки — показывается в кабинете, чтобы сразу было видно, что обновление дошло */
-const APP_VERSION = "4.2";
+const APP_VERSION = "4.3";
 
 /* Яндекс Карты (JS API) — ключ для интерактивной карты в окне координат (v4.1) */
 const YMAPS_KEY = "3853a802-db16-447a-8529-dd2820c1a102";
@@ -283,7 +284,7 @@ async function refreshAll() {
     sb.from("checklist_templates").select("*").order("sort"),
     sb.from("checklist_template_items").select("*").order("sort"),
     sb.from("address_checklist_items").select("*").order("sort"),
-    sb.from("photos").select("*").order("created_at", { ascending: false }),
+    sb.from("photos").select("id,address_id,created_by,created_at").order("created_at", { ascending: false }),
     sb.from("invites").select("*").order("created_at", { ascending: false })
   ]);
   cache.profiles = prof.data || []; cache.brigades = brig.data || [];
@@ -450,7 +451,10 @@ let __sbReal = null;
 function offQSave() { try { localStorage.setItem(OFF_Q, JSON.stringify(offQueue)); } catch (e) {} }
 function offSnapSave() {
   try { localStorage.setItem(OFF_S, JSON.stringify(offSnap)); }
-  catch (e) { try { delete offSnap.events; localStorage.setItem(OFF_S, JSON.stringify(offSnap)); } catch (e2) {} }
+  catch (e) {
+    try { delete offSnap.events; localStorage.setItem(OFF_S, JSON.stringify(offSnap)); }
+    catch (e2) { try { delete offSnap.photos; localStorage.setItem(OFF_S, JSON.stringify(offSnap)); } catch (e3) {} }
+  }
 }
 function offMatch(row, cond) {
   return cond.every(c => {
@@ -484,6 +488,25 @@ function updateNetBadge() {
   const b = document.getElementById("net-badge");
   if (!b) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) b.style.display = ""; else b.style.display = "none";
+}
+/* офлайн-выборка: фильтр, сортировка и лимит — как в SQL, чтобы история и списки не смешивались */
+function offSelectLocal(name, st) {
+  let d = (offSnap[name] || []).slice();
+  st.cond.forEach(c => { d = d.filter(r => c[2] === "is" ? (r[c[0]] == null) : String(r[c[0]]) === String(c[1])); });
+  if (st.orderArgs) {
+    const col = st.orderArgs[0], opt = st.orderArgs[1] || {}, asc = opt.ascending !== false;
+    d.sort((a, b) => {
+      const x = a[col], y = b[col];
+      if (x == null && y == null) return 0;
+      if (x == null) return 1;
+      if (y == null) return -1;
+      const r = (typeof x === "number" && typeof y === "number") ? (x - y) : String(x).localeCompare(String(y), "ru");
+      return asc ? r : -r;
+    });
+  }
+  if (st.limitN != null) d = d.slice(0, st.limitN);
+  if (st.single) d = d[0] || null;
+  return d;
 }
 function offWrapClient(real) {
   function wrapTable(name) {
@@ -519,14 +542,10 @@ function offWrapClient(real) {
             else if (d) { offSnap[name] = d; offSnapSave(); }
             return res;
           } catch (e) {
-            let d = offSnap[name] || [];
-            if (st.single) d = d[0] || null;
-            return { data: d, error: null };
+            return { data: offSelectLocal(name, st), error: null };
           }
         }
-        let d = offSnap[name] || [];
-        if (st.single) d = d[0] || null;
-        return { data: d, error: null };
+        return { data: offSelectLocal(name, st), error: null };
       }
       if (st.op === "insert") {
         const rows = Array.isArray(st.payload) ? st.payload : [st.payload];
@@ -1332,15 +1351,27 @@ async function delTplItem(iid, tid) {
 }
 
 /* ================= ФОТО И КООРДИНАТЫ ================= */
+let photoUrls = {}; /* id -> data_url: сами снимки не тянутся со всеми данными, подгружаются при открытии объекта */
 function renderPhotoPane(addressId) {
   const pane = $("ph-pane");
   if (!pane) return;
   const phs = cache.photos.filter(p => p.address_id === addressId);
-  pane.innerHTML = `
+  const draw = withSrc => {
+    pane.innerHTML = `
     <div class="section-title">📷 Фото (${phs.length})</div>
-    ${phs.length ? `<div class="ph-grid">${phs.map(p => `<img class="ph" src="${p.data_url}" alt="фото" onclick="viewPhoto('${p.id}')">`).join("")}</div>` : `<p class="sub">Фото пока нет</p>`}
+    ${phs.length ? `<div class="ph-grid">${phs.map(p => `<img class="ph"${withSrc && photoUrls[p.id] ? ` src="${photoUrls[p.id]}"` : ""} alt="фото" loading="lazy" onclick="viewPhoto('${p.id}')">`).join("")}</div>` : `<p class="sub">Фото пока нет</p>`}
     ${isEditor() ? `<label class="btn small" style="display:block;text-align:center;margin-top:8px;cursor:pointer">📷 Добавить фото
       <input type="file" id="ph-input" accept="image/*" style="display:none" onchange="addPhoto('${addressId}')"></label>` : ""}`;
+  };
+  draw(false);
+  if (!phs.length) return;
+  if (phs.every(p => photoUrls[p.id])) { draw(true); return; }
+  (async () => {
+    const res = await sb.from("photos").select("id,data_url").eq("address_id", addressId);
+    if (res && res.error) return;
+    ((res && res.data) || []).forEach(p => { photoUrls[p.id] = p.data_url; });
+    if ($("ph-pane") === pane) draw(true);
+  })();
 }
 
 /* фото сжимается в телефоне: максимум 1280 px, JPEG 70% — хранится прямо в базе */
@@ -1371,21 +1402,31 @@ async function addPhoto(addressId) {
   if (!f) return;
   try {
     const dataUrl = await compressPhoto(f);
-    const { error } = await sb.from("photos").insert({ address_id: addressId, data_url: dataUrl, created_by: me.id });
+    const { data: rec, error } = await sb.from("photos").insert({ address_id: addressId, data_url: dataUrl, created_by: me.id }).select().single();
     if (error) return toast("Ошибка: " + error.message);
+    if (rec && rec.id) {
+      cache.photos.push({ id: rec.id, address_id: addressId, created_by: me.id, created_at: new Date().toISOString() });
+      photoUrls[rec.id] = dataUrl;
+    }
     await logEvent(addressId, "Добавлено фото", "");
-    await refreshAll(); renderPhotoPane(addressId); toast("Фото добавлено");
+    renderPhotoPane(addressId); toast("Фото добавлено");
   } catch (e) {
     toast("Не удалось обработать фото");
   }
   if ($("ph-input")) $("ph-input").value = "";
 }
 
-function viewPhoto(id) {
+async function viewPhoto(id) {
   const p = byId(cache.photos, id);
   if (!p) return;
+  let src = photoUrls[id];
+  if (!src) {
+    const r = await sb.from("photos").select("data_url").eq("id", id).single();
+    if (r && r.data) { src = r.data.data_url; photoUrls[id] = src; }
+  }
+  if (!src) return;
   openModal(`<h2>Фото</h2>
-    <img src="${p.data_url}" alt="фото" style="width:100%;border-radius:10px">
+    <img src="${src}" alt="фото" style="width:100%;border-radius:10px">
     <div class="modal-actions">
       ${isEditor() && (myRole() === "admin" || p.created_by === (me && me.id)) ? `<button class="btn danger" onclick="delPhoto('${p.id}')">Удалить</button>` : ""}
       <button class="btn secondary" onclick="closeModal()">Закрыть</button>
@@ -1398,7 +1439,9 @@ async function delPhoto(id) {
   if (!confirm("Удалить фото?")) return;
   const { error } = await sb.from("photos").delete().eq("id", id);
   if (error) return toast("Ошибка: " + error.message);
-  await refreshAll(); closeModal();
+  cache.photos = cache.photos.filter(x => x.id !== id);
+  delete photoUrls[id];
+  closeModal();
   if (ui.addr) openAddress(ui.addr); else renderPhotoPane(p.address_id);
   toast("Удалено");
 }
