@@ -139,7 +139,8 @@ label { font-size:14px; color:var(--muted); font-weight:600; }
 </style>
 </head>
 <body>
-<div id="auth-screen">
+<div id="boot-loading" style="display:flex;align-items:center;justify-content:center;min-height:70vh;font-size:14px;color:#8a93a2">⏳ Загрузка…</div>
+<div id="auth-screen" class="hidden">
   <div class="logo-big">РДК</div>
   <div class="logo-sub">Учёт адресов и оборудования монтажных бригад</div>
   <div id="login-box">
@@ -199,6 +200,8 @@ Resources:`;for(let t of c){if(!t||typeof t!=`string`)throw Error(`@supabase/aut
 
 const SB_URL = "https://ebxpzuvjuncnwvwpaotf.supabase.co";
 const SB_KEY = "sb_publishable_amRV8xh2giu3pLFN6DBumw_3DFLEKcJ";
+/* версия сборки — показывается в кабинете, чтобы сразу было видно, что обновление дошло */
+const APP_VERSION = "4.2";
 
 /* Яндекс Карты (JS API) — ключ для интерактивной карты в окне координат (v4.1) */
 const YMAPS_KEY = "3853a802-db16-447a-8529-dd2820c1a102";
@@ -369,7 +372,15 @@ function switchAuth(reg) {
 async function doLogout() { await sb.auth.signOut(); location.reload(); }
 
 async function startApp() {
-  const { data: u } = await sb.auth.getUser();
+  try { const b = document.getElementById("boot-loading"); if (b) b.style.display = "none"; } catch (e) {}
+  let u = null;
+  try { const r = await sb.auth.getUser(); if (r && r.data) u = r.data; } catch (e) {}
+  if (!u || !u.user) {
+    try {
+      const g = await sb.auth.getSession();
+      if (g && g.data && g.data.session && g.data.session.user) u = { user: g.data.session.user };
+    } catch (e) {}
+  }
   if (!u || !u.user) { renderAuth(); return; }
   me = u.user;
   const { data: p } = await sb.from("profiles").select("*").eq("id", me.id).single();
@@ -396,6 +407,7 @@ async function startApp() {
 
 /* ---------- экран авторизации ---------- */
 function renderAuth() {
+  try { const b = document.getElementById("boot-loading"); if (b) b.style.display = "none"; } catch (e) {}
   $("auth-screen").classList.remove("hidden");
   $("main-app").classList.add("hidden");
   const t = parseJoinToken();
@@ -418,13 +430,200 @@ function renderAuth() {
 
 /* ---------- профиль (шапка) ---------- */
 function renderTop() {
+  const off = navigator.onLine === false;
   $("top-right").innerHTML =
+    `<span id="net-badge" class="badge" style="${off ? "" : "display:none"}">📴 офлайн</span>` +
     `<button class="icon-btn" onclick="showTab('cabinet')">👤</button>`;
 }
 
 </script>
 <script>
 /* РДК v2 — данные: адреса, каталог оборудования, оборудование на адресе, команда */
+
+/* ================= ОФЛАЙН (v4.2) =================
+   Без сети: чтение — из локального снимка, записи — в очередь;
+   при появлении сети очередь автоматически отправляется в базу. */
+const OFF_Q = "rdk-offline-queue", OFF_S = "rdk-offline-snapshot";
+let offQueue = (() => { try { return JSON.parse(localStorage.getItem(OFF_Q) || "[]"); } catch (e) { return []; } })();
+let offSnap = (() => { try { return JSON.parse(localStorage.getItem(OFF_S) || "{}"); } catch (e) { return {}; } })();
+let __sbReal = null;
+function offQSave() { try { localStorage.setItem(OFF_Q, JSON.stringify(offQueue)); } catch (e) {} }
+function offSnapSave() {
+  try { localStorage.setItem(OFF_S, JSON.stringify(offSnap)); }
+  catch (e) { try { delete offSnap.events; localStorage.setItem(OFF_S, JSON.stringify(offSnap)); } catch (e2) {} }
+}
+function offMatch(row, cond) {
+  return cond.every(c => {
+    const col = c[0], val = c[1], kind = c[2] || "eq";
+    if (kind === "is") return row[col] === null || row[col] === undefined;
+    return String(row[col]) === String(val);
+  });
+}
+function offSnapApply(op, table, payload, cond) {
+  const arr = Array.isArray(offSnap[table]) ? offSnap[table] : (offSnap[table] = []);
+  if (op === "insert") (Array.isArray(payload) ? payload : [payload]).forEach(r => arr.push({ ...r }));
+  else if (op === "update") arr.forEach(r => { if (offMatch(r, cond)) Object.assign(r, payload); });
+  else if (op === "delete") offSnap[table] = arr.filter(r => !offMatch(r, cond));
+  offSnapSave();
+}
+function offNewId() { try { return crypto.randomUUID(); } catch (e) { return "local-" + Date.now() + "-" + Math.random().toString(36).slice(2); } }
+function offIsNetErr(err) {
+  if (!err) return false;
+  if (err.code) return false;
+  const m = err.message || (err && err.toString ? String(err) : "");
+  return /fetch|network|NetworkError|Failed to fetch|Failed to connect/i.test(m);
+}
+let __offToastAt = 0;
+function offNotice(msg) {
+  const now = Date.now();
+  if (now - __offToastAt < 8000) return;
+  __offToastAt = now;
+  if (typeof toast === "function") toast(msg);
+}
+function updateNetBadge() {
+  const b = document.getElementById("net-badge");
+  if (!b) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) b.style.display = ""; else b.style.display = "none";
+}
+function offWrapClient(real) {
+  function wrapTable(name) {
+    const st = { op: null, payload: null, cond: [], wantData: false, single: false, selArgs: [], orderArgs: null, limitN: null };
+    const W = {
+      select(...a) { if (st.op === null) { st.op = "select"; st.selArgs = a; } else st.wantData = true; return W; },
+      insert(rows) { st.op = "insert"; st.payload = rows; return W; },
+      update(patch) { st.op = "update"; st.payload = patch; return W; },
+      delete() { st.op = "delete"; return W; },
+      eq(col, val) { st.cond.push([col, val, "eq"]); return W; },
+      is(col, val) { st.cond.push([col, val, "is"]); return W; },
+      order(...a) { st.orderArgs = a; return W; },
+      limit(n) { st.limitN = n; return W; },
+      single() { st.single = true; return W; },
+      then(ok, bad) { return run().then(ok, bad); },
+      catch(bad) { return run().catch(bad); }
+    };
+    const online = () => (typeof navigator === "undefined" ? true : navigator.onLine !== false);
+    async function run() {
+      if (st.op === "select" || st.op === null) {
+        if (online()) {
+          try {
+            const rt = real.from(name);
+            let q = rt.select(...st.selArgs);
+            st.cond.forEach(c => { q = c[2] === "is" ? q.is(c[0], c[1]) : q.eq(c[0], c[1]); });
+            if (st.orderArgs) q = q.order(...st.orderArgs);
+            if (st.limitN != null) q = q.limit(st.limitN);
+            if (st.single) q = q.single();
+            const res = await q;
+            if (res && res.error) return res;
+            const d = res && res.data;
+            if (Array.isArray(d)) { offSnap[name] = name === "events" ? d.slice(-300) : d; offSnapSave(); }
+            else if (d) { offSnap[name] = d; offSnapSave(); }
+            return res;
+          } catch (e) {
+            let d = offSnap[name] || [];
+            if (st.single) d = d[0] || null;
+            return { data: d, error: null };
+          }
+        }
+        let d = offSnap[name] || [];
+        if (st.single) d = d[0] || null;
+        return { data: d, error: null };
+      }
+      if (st.op === "insert") {
+        const rows = Array.isArray(st.payload) ? st.payload : [st.payload];
+        if (!online()) {
+          rows.forEach(r => { if (!r.id) r.id = offNewId(); });
+          offSnapApply("insert", name, rows, st.cond);
+          offQueue.push({ op: "insert", table: name, rows, cond: st.cond, ts: Date.now() });
+          offQSave();
+          offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+          return st.wantData ? (st.single ? { data: rows[0], error: null } : { data: rows, error: null }) : { data: null, error: null };
+        }
+        try {
+          const rt = real.from(name);
+          let q = rt.insert(st.payload);
+          if (st.wantData) q = q.select();
+          if (st.single) q = q.single();
+          const res = await q;
+          if (res && res.error && offIsNetErr(res.error)) throw { net: true };
+          if (!res || res.error) return res;
+          return res;
+        } catch (e) {
+          rows.forEach(r => { if (!r.id) r.id = offNewId(); });
+          offSnapApply("insert", name, rows, st.cond);
+          offQueue.push({ op: "insert", table: name, rows, cond: st.cond, ts: Date.now() });
+          offQSave();
+          offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+          return st.wantData ? (st.single ? { data: rows[0], error: null } : { data: rows, error: null }) : { data: null, error: null };
+        }
+      }
+      if (!st.cond.length) return { data: null, error: { message: "обновление без условий" } };
+      if (!online()) {
+        offSnapApply(st.op, name, st.payload, st.cond);
+        offQueue.push({ op: st.op, table: name, patch: st.payload, cond: st.cond, ts: Date.now() });
+        offQSave();
+        offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+        return { data: null, error: null };
+      }
+      try {
+        const rt = real.from(name);
+        let q = st.op === "update" ? rt.update(st.payload) : rt.delete();
+        st.cond.forEach(c => { q = q.eq(c[0], c[1]); });
+        const res = await q;
+        if (res && res.error && offIsNetErr(res.error)) throw { net: true };
+        if (!res || res.error) return res;
+        return res;
+      } catch (e) {
+        offSnapApply(st.op, name, st.payload, st.cond);
+        offQueue.push({ op: st.op, table: name, patch: st.payload, cond: st.cond, ts: Date.now() });
+        offQSave();
+        offNotice("📴 Нет сети: сохранено на телефоне, отправится при появлении сети");
+        return { data: null, error: null };
+      }
+    }
+    return W;
+  }
+  return { auth: real.auth, rpc: (...a) => real.rpc(...a), from: (name) => wrapTable(name) };
+}
+async function offFlush() {
+  if (!offQueue.length || !__sbReal) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const remain = [];
+  let ok = 0, fail = 0;
+  for (let i = 0; i < offQueue.length; i++) {
+    const it = offQueue[i];
+    try {
+      const rt = __sbReal.from(it.table);
+      let q;
+      if (it.op === "insert") q = rt.insert(it.rows);
+      else if (it.op === "update") { q = rt.update(it.patch); it.cond.forEach(c => { q = c[2] === "is" ? q.is(c[0], c[1]) : q.eq(c[0], c[1]); }); }
+      else { q = rt.delete(); it.cond.forEach(c => { q = c[2] === "is" ? q.is(c[0], c[1]) : q.eq(c[0], c[1]); }); }
+      const res = await q;
+      if (res && res.error) { fail++; remain.push(it); continue; }
+      ok++;
+    } catch (e) {
+      remain.push(...offQueue.slice(i));
+      break;
+    }
+  }
+  offQueue = remain; offQSave();
+  if (ok) {
+    toast(fail ? "Синхронизировано: " + ok + " · не удалось: " + fail : "Синхронизировано: " + ok + " изм.");
+    try { await refreshAll(); } catch (e) {}
+  }
+}
+window.addEventListener("online", () => { updateNetBadge(); offFlush(); });
+window.addEventListener("offline", updateNetBadge);
+/* страховка: если за 6 секунд не открылась ни форма, ни приложение — показать форму входа */
+setTimeout(() => {
+  try {
+    const a = document.getElementById("auth-screen"), m = document.getElementById("main-app"), b = document.getElementById("boot-loading");
+    if (b && b.style.display !== "none") return;
+    if (a && a.classList.contains("hidden") && m && m.classList.contains("hidden")) a.classList.remove("hidden");
+  } catch (e) {}
+}, 6000);
+const __sbRealFor = sb;
+__sbReal = __sbRealFor;
+sb = offWrapClient(sb);
 
 /* ================= АДРЕСА ================= */
 function renderAddresses(c) {
@@ -2032,6 +2231,7 @@ function renderCabinet(c) {
     <div class="pane">
       <div class="section-title">Мои данные</div>
       <p class="sub" style="margin:0 0 8px">${esc(me.email || "")} · ${ROLES[p.role || "editor"]}</p>
+      <p class="sub" style="margin:0 0 4px">Версия приложения: v${typeof APP_VERSION !== "undefined" ? APP_VERSION : "?"}</p>
       <label>Имя</label><input id="cb-name" value="${esc(p.full_name || "")}">
       <label>Телефон</label><input id="cb-phone" value="${esc(p.phone || "")}" placeholder="+7 900 000-00-00">
       <label>Должность</label><input id="cb-position" value="${esc(p.position_title || "")}" placeholder="Монтажник, бригадир…">
@@ -2106,6 +2306,7 @@ if (document.readyState === "loading") {
 } else {
   startApp();
 }
+if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("./sw.js"); } catch (e) {} }
 
 </script>
 </script>
